@@ -85,9 +85,10 @@ def mock_anthropic_client():
     mock_client = MagicMock()
     mock_anthropic.return_value = mock_client
     mock_response = MagicMock()
-    mock_response.usage.input_tokens = 100
-    mock_response.usage.output_tokens = 10
-    mock_response.content[0].text = '{"headline": "Test", "bullets": ["item"], "blurb": "Blurb", "meeting_date": "2026-04-20"}'
+    mock_response.text = '{"this": "is a json"}'
+    mock_response.usage.prompt_tokens = 100
+    mock_response.usage.completion_tokens = 10
+    mock_response.choices[0].message.content = '{"headline": "Test", "bullets": ["item"], "blurb": "Blurb", "meeting_date": "2026-04-20"}'
     mock_client.messages.create.return_value = mock_response
     yield mock_response
 

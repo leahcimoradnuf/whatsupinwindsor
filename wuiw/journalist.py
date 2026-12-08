@@ -151,6 +151,7 @@ class AnthropicProvider:
                 logger.error("empty content, raw=%s", response.model_dump_json()[:2000])
                 return (None, "FAIL", response.usage.prompt_tokens, response.usage.completion_tokens)
 
+            print(response)
             response_data = json.loads(response.choices[0].message.content)
             input_tokens = response.usage.prompt_tokens
             output_tokens = response.usage.completion_tokens
