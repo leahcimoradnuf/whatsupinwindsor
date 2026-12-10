@@ -106,7 +106,8 @@ def main():
     except Exception as e:
         run_status = STATUS_FAILED
         error = "WUIW pipeline failed, see logs for details"
-        logger.error("WUIW pipeline failed. Error: %s", e)
+        logger.exception("WUIW pipeline failed")
+        logger.error("Error: %s", e)
     finally:
         # log http/api requests
         save_civic_log(civic_log.info)
