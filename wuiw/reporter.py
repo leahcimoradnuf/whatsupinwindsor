@@ -66,7 +66,7 @@ def fetch_documents(url, doc_type=None):
             document["text"] = None
             document["status"] = STATUS_FOLLOW_UP
             document["error"] = f"doc_type {key} not in materials"
-            document["doc_url"] = target_docs[key]
+            document["doc_url"] = None
             documents.append(document)
             continue
 
