@@ -4,7 +4,7 @@ from wuiw.intake import get_rss
 from wuiw.config import RSS_URL, STATUS_COMPLETE, STATUS_WARNING, STATUS_FAILED, STATUS_PARTIAL, STATUS_DONE
 from wuiw.editor import save_articles, save_assignments, update_status, assign, open_intake, close_intake, save_ai_log, save_civic_log, send_alert, record_document_count
 from wuiw.reporter import fetch_documents
-from wuiw.writer import write_article
+from wuiw.writer import write_article, process_assignment
 from wuiw.log import ai_log, civic_log
 
 logging.basicConfig(
@@ -67,20 +67,8 @@ def main():
             logger.info(f"Fetched {len(documents)} documents for {assignment['meeting_id']}") 
 
             # Summarize documents. 
-            articles = []
-            for doc in documents:
-                doc_type = doc["doc_type"]
-                text = doc["text"]
-
-                article, status, error = write_article(assignment["meeting_id"], text, doc_type)
-
-                if not article:
-                    logger.warning(f"write_article failed for {assignment['meeting_id']} {doc_type}: {error}")
-
-                articles.append((article, status, error, doc["doc_url"]))
-
-                if status == STATUS_DONE:
-                    summarized_docs += 1
+            logger.info("Handing off assignment=%s to writer", assignment['meeting_id'])
+            articles, summarized_docs = process_assignment(assignment, documents)
 
             # persist articles to db
             save_articles(articles) 

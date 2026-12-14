@@ -133,6 +133,7 @@ def save_articles(articles):
         articles (lis): list of dicts containing article data ("headline", "summary", etc...)
     """
     if articles:
+        logger.info("Saving articles...")
         #TODO put a check here to make sure articles is a list of tuples, not dicts
         conn = None
         cur = None
@@ -173,6 +174,8 @@ def save_articles(articles):
         finally:
             if cur: cur.close()
             if conn: conn.close()
+    else:
+        logger.warning("No articles to save.")
     
 
 
