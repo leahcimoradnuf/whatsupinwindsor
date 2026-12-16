@@ -3,7 +3,6 @@ import logging
 from datetime import datetime
 from wuiw.config import get_provider, STATUS_DRAFT, STATUS_DONE, SUPPORTED_DOCS, ALLOW_DOCS_WRITER
 from wuiw.log import ai_log
-from wuiw.editor import update_status
 
 logger = logging.getLogger(__name__)
 
