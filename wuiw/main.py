@@ -1,7 +1,7 @@
 import logging
 from datetime import datetime
 from wuiw.intake import get_rss
-from wuiw.config import RSS_URL, STATUS_COMPLETE, STATUS_WARNING, STATUS_FAILED, STATUS_PARTIAL, STATUS_DONE
+from wuiw.config import RSS_URL, STATUS_COMPLETE, STATUS_WARNING, STATUS_FAILED, STATUS_PARTIAL, STATUS_DONE, STATUS_PENDING, ALLOW_DOCS_WRITER
 from wuiw.editor import save_articles, save_assignments, update_status, assign, open_intake, close_intake, save_ai_log, save_civic_log, send_alert, record_document_count
 from wuiw.reporter import fetch_documents
 from wuiw.writer import write_article, process_assignment
@@ -56,29 +56,39 @@ def main():
 
         # Send assignments to reporter to transcribe docs. 
         for assignment in assignments:
-            summarized_docs = 0 # initialize counter
-            failed = False
+            logger.info("processing assignment=%s", assignment['meeting_id'])
+            supported = [d for d in documents if d["doc_type"] in ALLOW_DOCS_WRITER]
             documents, status, error, available_docs = fetch_documents(assignment["materials"])
             if not documents:
-                update_status(assignment["meeting_id"], status, error)
+                update_status(assignment["meeting_id"], STATUS_PENDING, error)
                 logger.warning(f"fetch_documents failed for {assignment['meeting_id']}: {error}")
-                failed = True
+                failed_assignments += 1
                 continue
             logger.info(f"Fetched {len(documents)} documents for {assignment['meeting_id']}") 
 
             # Summarize documents. 
             logger.info("Handing off assignment=%s to writer", assignment['meeting_id'])
-            articles, summarized_docs = process_assignment(assignment, documents)
+            articles = process_assignment(assignment, documents)
 
+            if len(articles) == 0:
+                logger.warning("no supported document types found for assignment=%s, no articles written", assignment['meeting_id'])
+                update_status(assignment["meeting_id"], STATUS_FAILED, "Supported docs unavailable")
+                continue
+            
             # persist articles to db
-            save_articles(articles) 
+            logger.info("%s of %s documents are supported. Articles for supported documents were written", len(articles), len(documents))
+            logger.info("saving articles...")
+            save_articles(articles)
+            logger.info("articles saved")
 
             # persist count vs. available status
-            record_document_count(assignment["meeting_id"], available_docs, summarized_docs)
-            
-            # count failure
-            if failed:
-                failed_assignments += 1
+            record_document_count(assignment["meeting_id"], available_docs, len(articles))
+
+            # record the assignment status
+            final = STATUS_COMPLETE if len(articles) == len(supported) else STATUS_PARTIAL
+            assignment_note = f"{available_docs} documents fetched. {len(supported)} supported. {len(articles)} articles written."
+            update_status(assignment["meeting_id"], final, assignment_note)
+            logger.info("assignment %s processed.", assignment['meeting_id']) 
         
         if failed_assignments == new_assignments and new_assignments > 0:
             run_status = STATUS_FAILED

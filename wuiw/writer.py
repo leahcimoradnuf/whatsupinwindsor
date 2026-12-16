@@ -1,7 +1,7 @@
 # Module for writing content using AI Authors
 import logging
 from datetime import datetime
-from wuiw.config import get_provider, STATUS_DRAFT, STATUS_DONE, SUPPORTED_DOCS, STATUS_FAILED
+from wuiw.config import get_provider, STATUS_DRAFT, STATUS_DONE, SUPPORTED_DOCS, ALLOW_DOCS_WRITER
 from wuiw.log import ai_log
 from wuiw.editor import update_status
 
@@ -85,11 +85,10 @@ def write_article(meeting_id, text, doc_type):
 def process_assignment(assignment, documents):
     logger.info("Processing %s documents for assignment=%s", len(documents), assignment['meeting_id'])
     articles = []
-    summarized_docs = 0 # initialize counter for 
     for doc in documents:
         doc_type = doc["doc_type"]
 
-        if doc_type not in SUPPORTED_DOCS:
+        if doc_type not in ALLOW_DOCS_WRITER:
             logger.info("skipping doc_type=%s meeting=%s", doc_type, assignment["meeting_id"])
             continue
 
@@ -102,9 +101,8 @@ def process_assignment(assignment, documents):
             continue
 
         articles.append((article, status, error, doc["doc_url"]))
-        summarized_docs += 1
 
-    return articles, summarized_docs
+    return articles
         
             
 
