@@ -6,7 +6,9 @@ import smtplib
 import os
 from email.mime.text import MIMEText
 from wuiw.config import get_db_connection
-from wuiw.config import STATUS_ASSIGNED, STATUS_REPORTING, STATUS_PARTIAL, STATUS_COMPLETE, SUPPORTED_DOCS
+from wuiw.config import STATUS_ASSIGNED, STATUS_REPORTING, STATUS_PARTIAL, STATUS_COMPLETE, SUPPORTED_DOCS, ALLOW_DOCS_WRITER, STATUS_PENDING, STATUS_FAILED
+from wuiw.reporter import fetch_documents
+from wuiw.writer import process_assignment
 
 logger = logging.getLogger(__name__)
 
@@ -456,5 +458,41 @@ def record_document_count(meeting_id, available, summarized):
     finally:
         if cur: cur.close()
         if conn: conn.close()
-        
-        
+
+def handle_assignment(assignment):
+    """Process one assignment. Returns the final assignment status."""
+    meeting_id = assignment["meeting_id"]
+    try:
+        documents, status, error, available_docs = fetch_documents(assignment["materials"])
+        if not documents:
+            update_status(meeting_id, STATUS_PENDING, error)
+            return STATUS_PENDING
+
+        allowed = [d for d in documents if d["doc_type"] in ALLOW_DOCS_WRITER]
+        deferred = [d for d in documents if d["doc_type"] not in ALLOW_DOCS_WRITER]
+
+        if not allowed:
+            update_status(meeting_id, STATUS_PENDING, "waiting for writer-allowed documents")
+            return STATUS_PENDING
+
+        articles = process_assignment(assignment, documents)
+        if not articles:
+            update_status(meeting_id, STATUS_FAILED, "all writes failed")
+            return STATUS_FAILED
+
+        save_articles(articles)
+        record_document_count(meeting_id, available_docs, len(articles))
+
+        if len(articles) < len(allowed):
+            final, note = STATUS_PARTIAL, f"{len(allowed) - len(articles)} allowed write(s) failed"
+        elif deferred:
+            final, note = STATUS_PARTIAL, f"deferred doc types={sorted({d['doc_type'] for d in deferred})}"
+        else:
+            final, note = STATUS_COMPLETE, "all documents summarized"
+        update_status(meeting_id, final, note)
+        return final
+
+    except Exception as e:
+        logger.exception("assignment=%s crashed", meeting_id)
+        update_status(meeting_id, STATUS_FAILED, f"unhandled: {type(e).__name__}: {e}")
+        return STATUS_FAILED

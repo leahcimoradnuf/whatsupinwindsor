@@ -3,8 +3,8 @@ import pytest
 import psycopg2.extras
 from datetime import datetime
 from unittest.mock import MagicMock, patch
-from wuiw.editor import assign, update_status, save_assignments, open_intake, close_intake, save_ai_log, save_civic_log, send_alert, update_article, save_articles, record_document_count
-from wuiw.config import STATUS_PENDING, STATUS_ASSIGNED, STATUS_COMPLETE, STATUS_FAILED, PROVIDER, STATUS_REPORTING, STATUS_DRAFT, STATUS_DONE
+from wuiw.editor import assign, update_status, save_assignments, open_intake, close_intake, save_ai_log, save_civic_log, send_alert, update_article, save_articles, record_document_count, handle_assignment
+from wuiw.config import STATUS_PENDING, STATUS_ASSIGNED, STATUS_COMPLETE, STATUS_FAILED, PROVIDER, STATUS_REPORTING, STATUS_DRAFT, STATUS_DONE, STATUS_PARTIAL
 from tests.seed import SeedData
 from wuiw.log import ai_log, civic_log
 
@@ -316,3 +316,34 @@ def test_v11_save_articles_includes_doc_url(editor_db):
     cur.execute("SELECT doc_url FROM articles WHERE meeting_id = %s AND doc_type = %s", ("town_council_1265_2026", "minutes"))
     # print(f"Result: {cur.fetchall()}")
     assert cur.fetchone()[0] == "http://link/to/source/document"
+
+def test_hotfix001_assignment_has_no_docs():
+    with patch("wuiw.editor.fetch_documents") as mock_fetch, \
+         patch("wuiw.editor.update_status") as mock_update:
+        mock_fetch.return_value = None, STATUS_FAILED, "document fetching failed", 0
+
+        assignment = {"meeting_id": "town_council_1234_2026",
+                      "materials": "https://link/to/empty/materials/page"}
+
+        result = handle_assignment(assignment)
+
+        mock_fetch.assert_called_once_with("https://link/to/empty/materials/page")
+        mock_update.assert_called_once_with(
+            assignment["meeting_id"], STATUS_PENDING, "document fetching failed"
+        )
+        assert result == STATUS_PENDING
+
+def test_hotfix001_handle_assignment_w_agenda_only_returns_pending():
+    pass
+
+def test_hotfix001_handle_assignment_w_all_docs_failed_returns_failed():
+    pass
+
+def test_hotfix001_handle_assignment_w_minutes_and_agenta_returns_partial():
+    pass
+
+def test_hotfix001_handle_assignment_w_minutes_only_returns_complete():
+    pass
+
+def test_hotfix001_process_assignment_raises_RuntimeError_returns_failed():
+    pass

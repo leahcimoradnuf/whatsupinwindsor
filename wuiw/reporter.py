@@ -35,7 +35,7 @@ def fetch_documents(url, doc_type=None):
     if response.status_code != 200:
         # If it can't fetch any documents because the materials packet link doesn't work, retry
         logger.warning(f"materials url returned {response.status_code}")
-        return (None, STATUS_PARTIAL, f"assignment url returns {response.status_code}", 0)
+        return (None, STATUS_PARTIAL, f"assignment url returns {response.status_code}", 0) #TODO why does this return STATUS_PARTIAL? Inspect state machine here
 
     soup = BeautifulSoup(response.text, 'html.parser')
     items = soup.find_all('div', class_='item level1')
