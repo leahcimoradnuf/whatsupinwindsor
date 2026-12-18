@@ -363,7 +363,7 @@ def test_hotfix001_handle_assignment_w_all_docs_failed_returns_failed():
          patch("wuiw.editor.save_articles") as mock_save, \
          patch("wuiw.editor.record_document_count") as mock_count:
         mock_fetch.return_value = (documents, STATUS_ASSIGNED, "docs fetched", 1)
-        mock_process.return_value = None
+        mock_process.return_value = []
 
         assignment = {"meeting_id": "town_council_1234_2026",
                       "materials": "https://link/to/materials/page"}
@@ -436,4 +436,24 @@ def test_hotfix001_handle_assignment_w_minutes_only_returns_complete():
         assert result == STATUS_COMPLETE
 
 def test_hotfix001_process_assignment_raises_RuntimeError_returns_failed():
-    pass
+    """handle_assignment() should catch the exception"""
+    documents = [{"doc_type": "minutes", "text": "blah"}]
+    with patch("wuiw.editor.fetch_documents") as mock_fetch, \
+         patch("wuiw.editor.update_status") as mock_update, \
+         patch("wuiw.editor.process_assignment") as mock_process, \
+         patch("wuiw.editor.save_articles") as mock_save, \
+         patch("wuiw.editor.record_document_count") as mock_count:
+        mock_fetch.return_value = (documents, STATUS_ASSIGNED, "docs fetched", 1)
+        mock_process.side_effect = RuntimeError("API crapped out")
+
+        assignment = {"meeting_id": "town_council_1234_2026",
+                      "materials": "https://link/to/materials/page"}
+
+        result = handle_assignment(assignment)
+
+        mock_fetch.assert_called_once_with("https://link/to/materials/page")
+        mock_process.assert_called_once_with(assignment, documents)
+        mock_save.assert_not_called()
+        mock_count.assert_not_called()
+        mock_update.assert_called_once_with(assignment['meeting_id'], STATUS_FAILED, "unhandled: RuntimeError: API crapped out")
+        assert result == STATUS_FAILED
