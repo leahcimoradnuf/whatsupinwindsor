@@ -333,7 +333,7 @@ def test_hotfix001_assignment_has_no_docs():
         )
         assert result == STATUS_PENDING
 
-def test_handle_assignment_agenda_only_stays_pending():
+def test_hotfix001_handle_assignment_agenda_only_stays_pending():
     documents = [{"doc_type": "agenda", "text": "blah"}]
     with patch("wuiw.editor.fetch_documents") as mock_fetch, \
          patch("wuiw.editor.update_status") as mock_update, \
@@ -407,7 +407,33 @@ def test_hotfix001_handle_assignment_w_minutes_and_agenda_returns_partial():
         assert result == STATUS_PARTIAL
 
 def test_hotfix001_handle_assignment_w_minutes_only_returns_complete():
-    pass
+    assignment = {"meeting_id": "town_council_1234_2026", "materials": "https://link/to/materials/page"}
+    documents = [{"doc_type": "minutes", "text": "blah"}]
+    article = {
+        "meeting_id": "town_council_1234_2026",
+        "meeting_date": "2026-12-17",
+        "byline": "claude",
+        "doc_type": "minutes",
+        "summary": "stuff happened"
+        }
+    articles = [(article, STATUS_DONE, None, "https://link/to/minutes")]
+
+    with patch("wuiw.editor.fetch_documents") as mock_fetch, \
+         patch("wuiw.editor.update_status") as mock_update, \
+         patch("wuiw.editor.process_assignment") as mock_process, \
+         patch("wuiw.editor.save_articles") as mock_save, \
+         patch("wuiw.editor.record_document_count") as mock_count:
+        mock_fetch.return_value = (documents, STATUS_ASSIGNED, "docs fetched", 1)
+        mock_process.return_value = articles
+
+        result = handle_assignment(assignment)
+
+        mock_fetch.assert_called_once_with("https://link/to/materials/page")
+        mock_process.assert_called_once_with(assignment, documents)
+        mock_save.assert_called_once_with(articles)
+        mock_count.assert_called_once_with("town_council_1234_2026", 1, 1)
+        mock_update.assert_called_once_with(assignment['meeting_id'], STATUS_COMPLETE, "all documents summarized")
+        assert result == STATUS_COMPLETE
 
 def test_hotfix001_process_assignment_raises_RuntimeError_returns_failed():
     pass
