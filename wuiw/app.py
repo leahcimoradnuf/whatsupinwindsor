@@ -47,12 +47,13 @@ def index():
                         articles.summary
                     FROM assignments
                     JOIN articles ON assignments.meeting_id = articles.meeting_id
-                    WHERE articles.doc_type = 'minutes'""")
+                    WHERE articles.doc_type = 'minutes' AND articles.meeting_date IS NOT NULL""")
         articles = cur.fetchall()
         cur.close()
         conn.close()
         for article in articles:
-            article["meeting_date"] = article["meeting_date"].strftime("%Y-%m-%d")
+            md = article["meeting_date"]
+            article["meeting_date"] = md.strftime("%Y-%m-%d") if md else None # guard against meeting_date = NULL taking down whole site
 
         sorted_articles = sorted(articles, key=lambda item: item['meeting_date'], reverse=True)
     else:
@@ -69,13 +70,14 @@ def index():
                         articles.summary
                     FROM assignments
                     JOIN articles ON assignments.meeting_id = articles.meeting_id
-                    WHERE articles.doc_type = 'minutes'
+                    WHERE articles.doc_type = 'minutes' AND articles.meeting_date IS NOT NULL
                     AND assignments.published = TRUE""")
         articles = cur.fetchall()
         cur.close()
         conn.close()
         for article in articles:
-            article["meeting_date"] = article["meeting_date"].strftime("%Y-%m-%d")
+            md = article["meeting_date"]
+            article["meeting_date"] = md.strftime("%Y-%m-%d") if md else None
 
         sorted_articles = sorted(articles, key=lambda item: item['meeting_date'], reverse=True)
     return render_template("index.html", articles=sorted_articles)
@@ -85,13 +87,14 @@ def article_index():
     conn = get_db_connection()
     cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
     cur.execute("""
-                SELECT summary, meeting_date, meeting_id FROM articles;
+                SELECT summary, meeting_date, meeting_id FROM articles WHERE articles.meeting_date IS NOT NULL;
                 """)
     articles = cur.fetchall()
     cur.close()
     conn.close()
     for article in articles:
-        article["meeting_date"] = article["meeting_date"].strftime("%Y-%m-%d")
+        md = article["meeting_date"]
+        article["meeting_date"] = md.strftime("%Y-%m-%d") if md else None
 
     sorted_articles = sorted(articles, key=lambda item: item['meeting_date'], reverse=True)
     return render_template("article_list.html", articles=sorted_articles)
@@ -114,7 +117,7 @@ def article(meeting_id):
                         articles.summary
                     FROM assignments
                     JOIN articles ON assignments.meeting_id = articles.meeting_id
-                    WHERE assignments.meeting_id = %s AND articles.doc_type = 'minutes';
+                    WHERE assignments.meeting_id = %s AND articles.doc_type = 'minutes' AND articles.meeting_date IS NOT NULL;
             """, (meeting_id,))
         article = cur.fetchone()
         cur.close()
@@ -135,7 +138,7 @@ def article(meeting_id):
                     FROM assignments
                     JOIN articles ON assignments.meeting_id = articles.meeting_id
                     WHERE assignments.meeting_id = %s 
-                    AND articles.doc_type = 'minutes'
+                    AND articles.doc_type = 'minutes' AND articles.meeting_date IS NOT NULL
                     AND assignments.published = TRUE;
             """, (meeting_id,))
         article = cur.fetchone()
@@ -304,7 +307,7 @@ def admin_article(meeting_id):
                         articles.summary
                     FROM assignments
                     JOIN articles ON assignments.meeting_id = articles.meeting_id
-                    WHERE assignments.meeting_id = %s AND articles.doc_type = 'minutes';
+                    WHERE assignments.meeting_id = %s AND articles.doc_type = 'minutes' AND articles.meeting_date IS NOT NULL;
             """, (meeting_id,))
         article = cur.fetchone()
         cur.execute("""
