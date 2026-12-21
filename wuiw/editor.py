@@ -114,6 +114,7 @@ def assign():
                     ON CONFLICT (meeting_id, doc_type) DO NOTHING
                     """,
                     (assignment['meeting_id'], doc_type, STATUS_REPORTING))
+            conn.commit()
     
         except Exception as e:
             conn.rollback()
