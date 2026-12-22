@@ -5,7 +5,7 @@ from wuiw.config import STATUS_DONE, STATUS_PENDING
 
 # data
 
-PROMPTS = "/home/mike/myprojects/whatsupinwindsor/wuiw/old_prompts.json"
+PROMPTS = "/home/mike/myprojects/whatsupinwindsor/wuiw/prompts.json"
 
 class SeedData:
     def __init__(self):
