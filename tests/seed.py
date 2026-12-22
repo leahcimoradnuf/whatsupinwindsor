@@ -5,7 +5,7 @@ from wuiw.config import STATUS_DONE, STATUS_PENDING
 
 # data
 
-PROMPTS = "/home/mike/myprojects/whatsupinwindsor/wuiw/prompts.json"
+PROMPTS = "/home/mike/myprojects/whatsupinwindsor/wuiw/old_prompts.json"
 
 class SeedData:
     def __init__(self):
@@ -239,7 +239,6 @@ def seed_db(conn):
                     """,
                     (few_shot["meeting_id"], doc_type, meeting_type, few_shot["text"], few_shot["expected_output"]["meeting_date"], json.dumps(few_shot["expected_output"]))
                 )
-
     conn.commit()
     cur.close()
     # conn.close()

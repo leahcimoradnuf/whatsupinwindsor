@@ -3,8 +3,8 @@ import pytest
 import psycopg2.extras
 from datetime import datetime
 from unittest.mock import MagicMock, patch
-from wuiw.editor import assign, update_status, save_assignments, open_intake, close_intake, save_ai_log, save_civic_log, send_alert, update_article, save_articles, record_document_count
-from wuiw.config import STATUS_PENDING, STATUS_ASSIGNED, STATUS_COMPLETE, STATUS_FAILED, PROVIDER, STATUS_REPORTING, STATUS_DRAFT, STATUS_DONE
+from wuiw.editor import assign, update_status, save_assignments, open_intake, close_intake, save_ai_log, save_civic_log, send_alert, update_article, save_articles, record_document_count, handle_assignment
+from wuiw.config import STATUS_PENDING, STATUS_ASSIGNED, STATUS_COMPLETE, STATUS_FAILED, PROVIDER, STATUS_REPORTING, STATUS_DRAFT, STATUS_DONE, STATUS_PARTIAL, STATUS_ZERO
 from tests.seed import SeedData
 from wuiw.log import ai_log, civic_log
 
@@ -316,3 +316,175 @@ def test_v11_save_articles_includes_doc_url(editor_db):
     cur.execute("SELECT doc_url FROM articles WHERE meeting_id = %s AND doc_type = %s", ("town_council_1265_2026", "minutes"))
     # print(f"Result: {cur.fetchall()}")
     assert cur.fetchone()[0] == "http://link/to/source/document"
+
+def test_hotfix001_assignment_has_no_docs():
+    with patch("wuiw.editor.fetch_documents") as mock_fetch, \
+         patch("wuiw.editor.update_status") as mock_update:
+        mock_fetch.return_value = None, STATUS_FAILED, "document fetching failed", 0
+
+        assignment = {"meeting_id": "town_council_1234_2026",
+                      "materials": "https://link/to/empty/materials/page"}
+
+        result = handle_assignment(assignment)
+
+        mock_fetch.assert_called_once_with("https://link/to/empty/materials/page")
+        mock_update.assert_called_once_with(
+            assignment["meeting_id"], STATUS_PENDING, "document fetching failed"
+        )
+        assert result == STATUS_PENDING
+
+def test_hotfix001_handle_assignment_agenda_only_stays_pending():
+    documents = [{"doc_type": "agenda", "text": "blah"}]
+    with patch("wuiw.editor.fetch_documents") as mock_fetch, \
+         patch("wuiw.editor.update_status") as mock_update, \
+         patch("wuiw.editor.process_assignment") as mock_process, \
+         patch("wuiw.editor.save_articles") as mock_save, \
+         patch("wuiw.editor.record_document_count") as mock_count:
+        mock_fetch.return_value = (documents, STATUS_ASSIGNED, "docs fetched", 1)
+        assignment = {"meeting_id": "town_council_1234_2026",
+                      "materials": "https://link/to/materials/page"}
+
+        result = handle_assignment(assignment)
+
+        mock_fetch.assert_called_once_with("https://link/to/materials/page")
+        mock_process.assert_not_called()
+        mock_save.assert_not_called()
+        mock_count.assert_not_called()
+        mock_update.assert_called_once_with(
+            assignment["meeting_id"], STATUS_PENDING, "waiting for writer-allowed documents"
+        )
+        assert result == STATUS_PENDING
+
+def test_hotfix001_handle_assignment_w_all_docs_failed_returns_failed():
+    documents = [{"doc_type": "minutes", "text": "blah"}]
+    with patch("wuiw.editor.fetch_documents") as mock_fetch, \
+         patch("wuiw.editor.update_status") as mock_update, \
+         patch("wuiw.editor.process_assignment") as mock_process, \
+         patch("wuiw.editor.save_articles") as mock_save, \
+         patch("wuiw.editor.record_document_count") as mock_count:
+        mock_fetch.return_value = (documents, STATUS_ASSIGNED, "docs fetched", 1)
+        mock_process.return_value = []
+
+        assignment = {"meeting_id": "town_council_1234_2026",
+                      "materials": "https://link/to/materials/page"}
+
+        result = handle_assignment(assignment)
+
+        mock_fetch.assert_called_once_with("https://link/to/materials/page")
+        mock_process.assert_called_once_with(assignment, documents)
+        mock_save.assert_not_called()
+        mock_count.assert_not_called()
+        mock_update.assert_called_once_with(assignment['meeting_id'], STATUS_FAILED, "all writes failed")
+        assert result == STATUS_FAILED
+
+def test_hotfix001_handle_assignment_w_minutes_and_agenda_returns_partial():
+    assignment = {"meeting_id": "town_council_1234_2026", "materials": "https://link/to/materials/page"}
+    documents = [{"doc_type": "minutes", "text": "blah"}, {"doc_type": "agenda", "text": "blah, looking ahead"}]
+    article = {
+        "meeting_id": "town_council_1234_2026",
+        "meeting_date": "2026-12-17",
+        "byline": "claude",
+        "doc_type": "minutes",
+        "summary": "stuff happened"
+        }
+    articles = [(article, STATUS_DONE, None, "https://link/to/minutes")]
+
+    with patch("wuiw.editor.fetch_documents") as mock_fetch, \
+         patch("wuiw.editor.update_status") as mock_update, \
+         patch("wuiw.editor.process_assignment") as mock_process, \
+         patch("wuiw.editor.save_articles") as mock_save, \
+         patch("wuiw.editor.record_document_count") as mock_count:
+        mock_fetch.return_value = (documents, STATUS_ASSIGNED, "docs fetched", 2)
+        mock_process.return_value = articles
+
+        result = handle_assignment(assignment)
+
+        mock_fetch.assert_called_once_with("https://link/to/materials/page")
+        mock_process.assert_called_once_with(assignment, documents)
+        mock_save.assert_called_once_with(articles)
+        mock_count.assert_called_once_with("town_council_1234_2026", 2, 1)
+        mock_update.assert_called_once_with(assignment['meeting_id'], STATUS_PARTIAL, "deferred doc types=['agenda']")
+        assert result == STATUS_PARTIAL
+
+def test_hotfix001_handle_assignment_w_minutes_only_returns_complete():
+    assignment = {"meeting_id": "town_council_1234_2026", "materials": "https://link/to/materials/page"}
+    documents = [{"doc_type": "minutes", "text": "blah"}]
+    article = {
+        "meeting_id": "town_council_1234_2026",
+        "meeting_date": "2026-12-17",
+        "byline": "claude",
+        "doc_type": "minutes",
+        "summary": "stuff happened"
+        }
+    articles = [(article, STATUS_DONE, None, "https://link/to/minutes")]
+
+    with patch("wuiw.editor.fetch_documents") as mock_fetch, \
+         patch("wuiw.editor.update_status") as mock_update, \
+         patch("wuiw.editor.process_assignment") as mock_process, \
+         patch("wuiw.editor.save_articles") as mock_save, \
+         patch("wuiw.editor.record_document_count") as mock_count:
+        mock_fetch.return_value = (documents, STATUS_ASSIGNED, "docs fetched", 1)
+        mock_process.return_value = articles
+
+        result = handle_assignment(assignment)
+
+        mock_fetch.assert_called_once_with("https://link/to/materials/page")
+        mock_process.assert_called_once_with(assignment, documents)
+        mock_save.assert_called_once_with(articles)
+        mock_count.assert_called_once_with("town_council_1234_2026", 1, 1)
+        mock_update.assert_called_once_with(assignment['meeting_id'], STATUS_COMPLETE, "all documents summarized")
+        assert result == STATUS_COMPLETE
+
+def test_hotfix001_process_assignment_raises_RuntimeError_returns_failed():
+    """handle_assignment() should catch the exception"""
+    documents = [{"doc_type": "minutes", "text": "blah"}]
+    with patch("wuiw.editor.fetch_documents") as mock_fetch, \
+         patch("wuiw.editor.update_status") as mock_update, \
+         patch("wuiw.editor.process_assignment") as mock_process, \
+         patch("wuiw.editor.save_articles") as mock_save, \
+         patch("wuiw.editor.record_document_count") as mock_count:
+        mock_fetch.return_value = (documents, STATUS_ASSIGNED, "docs fetched", 1)
+        mock_process.side_effect = RuntimeError("API crapped out")
+
+        assignment = {"meeting_id": "town_council_1234_2026",
+                      "materials": "https://link/to/materials/page"}
+
+        result = handle_assignment(assignment)
+
+        mock_fetch.assert_called_once_with("https://link/to/materials/page")
+        mock_process.assert_called_once_with(assignment, documents)
+        mock_save.assert_not_called()
+        mock_count.assert_not_called()
+        mock_update.assert_called_once_with(assignment['meeting_id'], STATUS_FAILED, "unhandled: RuntimeError: API crapped out")
+        assert result == STATUS_FAILED
+
+def test_hotfix001_handle_assignment_processed_less_than_allowed():
+    """Cover the case where N documents are on the allowlist but process_assignment returns < N"""
+    documents = [{"doc_type": "minutes", "text": "blah"}, {"doc_type": "minutes", "text": "blah blah"}]
+    article = {
+            "meeting_id": "town_council_1234_2026",
+            "meeting_date": "2026-12-17",
+            "byline": "claude",
+            "doc_type": "minutes",
+            "summary": "stuff happened"
+            }
+    articles = [(article, STATUS_DONE, None, "https://link/to/minutes")]
+
+    with patch("wuiw.editor.fetch_documents") as mock_fetch, \
+         patch("wuiw.editor.update_status") as mock_update, \
+         patch("wuiw.editor.process_assignment") as mock_process, \
+         patch("wuiw.editor.save_articles") as mock_save, \
+         patch("wuiw.editor.record_document_count") as mock_count:
+        mock_fetch.return_value = (documents, STATUS_ASSIGNED, "docs fetched", 2)
+        mock_process.return_value = articles
+
+        assignment = {"meeting_id": "town_council_1234_2026",
+                      "materials": "https://link/to/materials/page"}
+
+        result = handle_assignment(assignment)
+
+        mock_fetch.assert_called_once_with("https://link/to/materials/page")
+        mock_process.assert_called_once_with(assignment, documents)
+        mock_save.assert_called_once_with(articles)
+        mock_count.assert_called_once_with(assignment['meeting_id'], 2, 1)
+        mock_update.assert_called_once_with(assignment['meeting_id'], STATUS_PARTIAL, "1 allowed write(s) failed")

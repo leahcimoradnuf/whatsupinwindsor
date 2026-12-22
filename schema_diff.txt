@@ -1,0 +1,95 @@
+--- production_schema.sql	2026-10-08 20:43:21.657176458 -0400
++++ test_schema.sql	2026-10-08 20:43:36.797206321 -0400
+@@ -2,9 +2,9 @@
+ -- PostgreSQL database dump
+ --
+ 
+-\restrict 5bwqzX0pGIZM12mCg9MbGF4WFeeRAzw10WHYncvh9dFavEA20j6ZsJTfQkVmJJk
++\restrict rxL4ly5ZxT1oroOeiyHQbcPeCRAarMvEPhE8onHm0kabrEBpEAaxHtnQFFHpvLm
+ 
+--- Dumped from database version 18.6 (Debian 18.6-1.pgdg13+2)
++-- Dumped from database version 14.24 (Ubuntu 14.24-0ubuntu0.22.04.1)
+ -- Dumped by pg_dump version 18.4 (Ubuntu 18.4-1.pgdg22.04+1)
+ 
+ SET statement_timeout = 0;
+@@ -19,6 +19,13 @@
+ SET client_min_messages = warning;
+ SET row_security = off;
+ 
++--
++-- Name: public; Type: SCHEMA; Schema: -; Owner: -
++--
++
++-- *not* creating schema, since initdb creates it
++
++
+ SET default_tablespace = '';
+ 
+ SET default_table_access_method = heap;
+@@ -65,12 +72,12 @@
+ CREATE TABLE public.articles (
+     id integer NOT NULL,
+     meeting_id text NOT NULL,
++    status text,
++    doc_url text,
+     meeting_date date,
+     byline text,
+     doc_type text,
+-    summary jsonb,
+-    doc_url text,
+-    status text
++    summary jsonb
+ );
+ 
+ 
+@@ -105,11 +112,11 @@
+     body text,
+     published_date date,
+     materials text,
+-    status text DEFAULT 'pending'::text,
+-    error_message text,
+     last_run_id integer,
+     documents_summarized integer,
+     documents_available integer,
++    status text DEFAULT 'pending'::text,
++    error_message text,
+     reviewed boolean DEFAULT false,
+     published boolean DEFAULT true
+ );
+@@ -422,6 +429,14 @@
+ 
+ 
+ --
++-- Name: few_shot_examples few_shot_examples_meeting_id_key; Type: CONSTRAINT; Schema: public; Owner: -
++--
++
++ALTER TABLE ONLY public.few_shot_examples
++    ADD CONSTRAINT few_shot_examples_meeting_id_key UNIQUE (meeting_id);
++
++
++--
+ -- Name: few_shot_examples few_shot_examples_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+ --
+ 
+@@ -462,6 +477,14 @@
+ 
+ 
+ --
++-- Name: assignments assignments_last_run_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
++--
++
++ALTER TABLE ONLY public.assignments
++    ADD CONSTRAINT assignments_last_run_id_fkey FOREIGN KEY (last_run_id) REFERENCES public.intake_records(id);
++
++
++--
+ -- Name: civic_requests civic_requests_run_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+ --
+ 
+@@ -481,5 +504,5 @@
+ -- PostgreSQL database dump complete
+ --
+ 
+-\unrestrict 5bwqzX0pGIZM12mCg9MbGF4WFeeRAzw10WHYncvh9dFavEA20j6ZsJTfQkVmJJk
++\unrestrict rxL4ly5ZxT1oroOeiyHQbcPeCRAarMvEPhE8onHm0kabrEBpEAaxHtnQFFHpvLm
+ 

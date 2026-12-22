@@ -1,10 +1,10 @@
 import logging
 from datetime import datetime
 from wuiw.intake import get_rss
-from wuiw.config import RSS_URL, STATUS_COMPLETE, STATUS_WARNING, STATUS_FAILED, STATUS_PARTIAL, STATUS_DONE
-from wuiw.editor import save_articles, save_assignments, update_status, assign, open_intake, close_intake, save_ai_log, save_civic_log, send_alert, record_document_count
+from wuiw.config import RSS_URL, STATUS_COMPLETE, STATUS_WARNING, STATUS_FAILED, STATUS_PARTIAL, STATUS_DONE, STATUS_PENDING, ALLOW_DOCS_WRITER
+from wuiw.editor import save_articles, save_assignments, update_status, assign, open_intake, close_intake, save_ai_log, save_civic_log, send_alert, record_document_count, handle_assignment
 from wuiw.reporter import fetch_documents
-from wuiw.writer import write_article
+from wuiw.writer import write_article, process_assignment
 from wuiw.log import ai_log, civic_log
 
 logging.basicConfig(
@@ -54,44 +54,12 @@ def main():
         new_assignments = len(assignments)
         logger.info(f"{len(assignments)} assignments pending")
 
-        # Send assignments to reporter to transcribe docs. 
+        # Send assignments to reporter and writer for processing 
         for assignment in assignments:
-            summarized_docs = 0 # initialize counter
-            failed = False
-            documents, status, error, available_docs = fetch_documents(assignment["materials"])
-            if not documents:
-                update_status(assignment["meeting_id"], status, error)
-                logger.warning(f"fetch_documents failed for {assignment['meeting_id']}: {error}")
-                failed = True
-                continue
-            logger.info(f"Fetched {len(documents)} documents for {assignment['meeting_id']}") 
-
-            # Summarize documents. 
-            articles = []
-            for doc in documents:
-                doc_type = doc["doc_type"]
-                text = doc["text"]
-
-                article, status, error = write_article(assignment["meeting_id"], text, doc_type)
-
-                if not article:
-                    logger.warning(f"write_article failed for {assignment['meeting_id']} {doc_type}: {error}")
-
-                articles.append((article, status, error, doc["doc_url"]))
-
-                if status == STATUS_DONE:
-                    summarized_docs += 1
-
-            # persist articles to db
-            save_articles(articles) 
-
-            # persist count vs. available status
-            record_document_count(assignment["meeting_id"], available_docs, summarized_docs)
-            
-            # count failure
-            if failed:
+            if handle_assignment(assignment) == STATUS_FAILED:
                 failed_assignments += 1
-        
+
+        # Report the run status based on assignment handliing
         if failed_assignments == new_assignments and new_assignments > 0:
             run_status = STATUS_FAILED
             error = "all assignments failed"
@@ -106,7 +74,8 @@ def main():
     except Exception as e:
         run_status = STATUS_FAILED
         error = "WUIW pipeline failed, see logs for details"
-        logger.error("WUIW pipeline failed. Error: %s", e)
+        logger.exception("WUIW pipeline failed")
+        logger.error("Error: %s", e)
     finally:
         # log http/api requests
         save_civic_log(civic_log.info)

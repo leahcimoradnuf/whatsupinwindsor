@@ -7,7 +7,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 # HTTP behavior
-USER_AGENT = "WUIW/0.1 (+https://app.whatsupinwindsor.com; contact: mike@whatsupinwindsor.com)"
+USER_AGENT = "WUIW/0.1 (+https://whatsupinwindsor.com; contact: mike@whatsupinwindsor.com)"
 HEADERS = {
     "User-Agent": USER_AGENT,
     "Accept": "application/rss+xml, application/xml;q=0.9, */*;q=0.8",
@@ -35,6 +35,7 @@ DOCUMENT_TYPES = ["Agenda", "Minutes", "Votes"]
 MUNICIPAL_BODIES = ["Town Council", "Planning Commission", "Board of Education"] #TODO expand this to cover all bodies of govt
 MEETING_TYPES = ["Regular Meeting", "Public Hearing", "Special Meeting"]
 SUPPORTED_DOCS = ["minutes", "agenda", "voting_grid"]
+ALLOW_DOCS_WRITER = ["minutes"]
 
 # State machine
 ## Assignment Level
