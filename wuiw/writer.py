@@ -43,7 +43,7 @@ def review_article(draft):
     return draft, STATUS_DONE, None
 
 # Main routine of writer.py
-def write_article(meeting_id, text, doc_type, meeting_type):
+def write_article(meeting_id, text, doc_type, meeting_type="default"):
     """Send document text to journalist for summarization.
     
     Args:
