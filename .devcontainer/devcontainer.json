@@ -6,7 +6,7 @@
   "containerEnv": {
     "TEST_DATABASE_URL": "postgresql://postgres:postgres@localhost:5432/wuiw_test"
   },
-  "postCreateCommand": "pip install -e .",
+  "postCreateCommand": "pip install -e . && cp .devcontainer/test.env .env && printf '%s' \"$PROMPTS_JSON\" > prompts.json",
   "customizations": {
     "vscode": { "extensions": ["ms-python.python"] }
   }
