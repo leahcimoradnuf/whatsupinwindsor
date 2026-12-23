@@ -43,7 +43,7 @@ def review_article(draft):
     return draft, STATUS_DONE, None
 
 # Main routine of writer.py
-def write_article(meeting_id, text, doc_type):
+def write_article(meeting_id, text, doc_type, meeting_type):
     """Send document text to journalist for summarization.
     
     Args:
@@ -61,7 +61,7 @@ def write_article(meeting_id, text, doc_type):
     """
     try:
         provider = get_provider()
-        draft, client_status, input_tokens, output_tokens = provider.summarize(text, doc_type)
+        draft, client_status, input_tokens, output_tokens = provider.summarize(text, doc_type, meeting_type=meeting_type)
         ai_log.record(datetime.now(), provider.model, client_status, input_tokens, output_tokens)
     except Exception as e:
         ai_log.record(datetime.now(), provider.model, "FAIL", None, None)
@@ -93,7 +93,7 @@ def process_assignment(assignment, documents):
 
         text = doc["text"]
 
-        article, status, error = write_article(assignment["meeting_id"], text, doc_type)
+        article, status, error = write_article(assignment["meeting_id"], text, doc_type, assignment["meeting_type"])
 
         if status != STATUS_DONE:
             logger.warning("write article for doc_type=%s failed, error: %s", doc_type, error)

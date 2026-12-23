@@ -13,22 +13,33 @@ logger = logging.getLogger(__name__)
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
 ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY")
 
-def _build_prompts(doc_type, body=None):
+def _build_prompts(doc_type, meeting_type="default", body=None):
     # Query system prompts and few shots
+    meeting_types = {
+        "agenda": {"default": "default", "regular_meeting": "default", "special_meeting": "special_meeting"},
+        "minutes": {"default": "default", "regular_meeting": "default"} #TODO move this to config at some point
+    }
+    try:
+        _meeting_type = meeting_types[doc_type][meeting_type]
+    except KeyError as e:
+        logger.warning(f"Meeting type {meeting_type} has no prompts for document type {doc_type}, reverting to default {doc_type} prompts.")
+        _meeting_type = "default"
+
     # TODO handle case where doc_type is not in db
     conn = get_db_connection()
     cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
     cur.execute(
         """SELECT content FROM system_prompts
-        WHERE doc_type = %s""",
-        (doc_type,)
+        WHERE doc_type = %s AND meeting_type = %s""",
+        (doc_type, _meeting_type)
         )
     _system_prompts = cur.fetchall()
     cur.execute(
         """SELECT document_text, meeting_date, expected_output FROM few_shot_examples
-        WHERE doc_type = %s""",
-        (doc_type,)
+        WHERE doc_type = %s AND meeting_type = %s""",
+        (doc_type, _meeting_type)
     )
+
     _example_prompts = cur.fetchall()
     cur.close()
     conn.close()
@@ -94,7 +105,7 @@ class AnthropicProvider:
         self.client = Anthropic(api_key=ANTHROPIC_API_KEY)
         self.model = "claude-sonnet-4-6"
 
-    def summarize(self, text, doc_type):
+    def summarize(self, text, doc_type, meeting_type="default"):
         """Constructs a prompt and summarizes assigned text.
 
         Args:
@@ -107,7 +118,7 @@ class AnthropicProvider:
         Returns:
             response (tup): (response_data, API Status, N_input_tokens, N_output_tokens)
         """
-        system_prompt, example_prompts = _build_prompts(doc_type)
+        system_prompt, example_prompts = _build_prompts(doc_type, meeting_type)
 
         # if doc_type not in system_prompt:
         #     raise ValueError(f"Unknown doc_type: {doc_type}")
