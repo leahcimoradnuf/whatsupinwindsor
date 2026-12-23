@@ -20,3 +20,4 @@ prompts.json
 update_sql.sh
 scrub_repo.sh
 inspect_requests.py
+!.devcontainer/devcontainer.json

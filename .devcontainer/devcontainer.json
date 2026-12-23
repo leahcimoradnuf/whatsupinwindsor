@@ -1,0 +1,13 @@
+{
+  "name": "WUIW",
+  "dockerComposeFile": "docker-compose.yml",
+  "service": "app",
+  "workspaceFolder": "/workspaces/whatsupinwindsor",
+  "containerEnv": {
+    "TEST_DATABASE_URL": "postgresql://postgres:postgres@localhost:5432/wuiw_test"
+  },
+  "postCreateCommand": "pip install -e .",
+  "customizations": {
+    "vscode": { "extensions": ["ms-python.python"] }
+  }
+}
