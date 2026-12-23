@@ -2,10 +2,11 @@ import psycopg2
 import os
 import json
 from wuiw.config import STATUS_DONE, STATUS_PENDING
+from pathlib import Path
 
 # data
 
-PROMPTS = "/home/mike/myprojects/whatsupinwindsor/wuiw/prompts.json"
+PROMPTS = Path(__file__).resolve().parent.parent / "wuiw" / "prompts.json"
 
 class SeedData:
     def __init__(self):
