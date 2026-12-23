@@ -7,7 +7,7 @@ services:
     network_mode: service:db   # app shares the db container's network, so "localhost:5432" works
 
   db:
-    image: postgres:14
+    image: postgres:18
     restart: unless-stopped
     volumes:
       - pgdata:/var/lib/postgresql/data
