@@ -70,6 +70,17 @@ def fetch_documents(url, doc_type=None):
             documents.append(document)
             continue
 
+        if key == "voting_grid":
+            # save the voting grid url but don't transcribe for AI summarization
+            logger.info("Voting Grid sourced")
+            document["text"] = None
+            document["status"] = STATUS_SOURCED
+            document["error"] = None
+            document["doc_url"] = target_docs[key]
+            documents.append(document)
+            continue
+
+        # else, go transcribe
         response_pdf = requests.get(target_docs[key], headers=HEADERS)
         civic_log.record(datetime.now(), target_docs[key], response_pdf.status_code)
         time.sleep(REQUEST_DELAY)

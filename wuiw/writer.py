@@ -59,6 +59,10 @@ def write_article(meeting_id, text, doc_type, meeting_type="default"):
     - RETRY: failed in retry-able manner (drives assignment status to STATUS_PARTIAL)
     - FAILED: unrecoverable failure (blank or corrupt document, removes document from "available" count)
     """
+    # first check for voting grid before pinging API
+    if doc_type == "voting_grid":
+        return {"meeting_id": meeting_id, "doc_type": doc_type}, STATUS_DONE, None
+    
     try:
         provider = get_provider()
         draft, client_status, input_tokens, output_tokens = provider.summarize(text, doc_type, meeting_type=meeting_type)
