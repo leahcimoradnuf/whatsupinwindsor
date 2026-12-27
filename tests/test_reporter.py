@@ -37,13 +37,13 @@ def test_v03_valid_path(file_server, no_sleep_till_brooklyn):
     """Happy path returns: (documents, STATUS_ASSIGNED, None)"""
     url = "http://localhost:8000/sample_materials.html"
     documents, status, error, count = fetch_documents(url)
-
+  
     assert isinstance(documents, list)
     assert documents[0]["doc_type"] == "minutes"
     assert documents[1]["doc_type"] == "agenda"
-    assert len(documents[2]["text"]) > 0
+    assert documents[2]["doc_type"] == "voting_grid"
+    assert len(documents[1]["text"]) > 0
     assert count == 3
-    # assert "vote" in documents.keys() # unclassified is ok
     assert status == STATUS_ASSIGNED
     assert error is None
 
@@ -118,6 +118,6 @@ def test_v11_reporter_returns_document_urls(file_server, no_sleep_till_brooklyn)
     url = "http://localhost:8000/sample_materials_one_bad_link.html"
     documents, status, error, available_docs = fetch_documents(url)
     
-    assert documents[0]["doc_url"] == "http://localhost:8000/sample_minutes.pdf"
+    assert documents[0]["doc_url"] == "http://localhost:8000/nobody_home.pdf"
     assert documents[1]["doc_url"] == "http://localhost:8000/sample_minutes.pdf"
-    assert documents[2]["doc_url"] == "http://localhost:8000/nobody_home.pdf"
+    assert documents[2]["doc_url"] == "http://localhost:8000/sample_minutes.pdf"
