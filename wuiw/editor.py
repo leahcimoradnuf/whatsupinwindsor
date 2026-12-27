@@ -470,7 +470,7 @@ def handle_assignment(assignment):
             return STATUS_PENDING
 
         allowed = [d for d in documents if d["doc_type"] in ALLOW_DOCS_WRITER]
-        deferred = [d for d in documents if d["doc_type"] not in ALLOW_DOCS_WRITER]
+        deferred = [d for d in documents if d["doc_type"] not in ALLOW_DOCS_WRITER] # TODO, need logic to capture when voting_grid is deferred, because that won't block status complete
 
         if not allowed:
             update_status(meeting_id, STATUS_PENDING, "waiting for writer-allowed documents")

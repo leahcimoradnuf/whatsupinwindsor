@@ -74,7 +74,7 @@ def fetch_documents(url, doc_type=None):
             # save the voting grid url but don't transcribe for AI summarization
             logger.info("Voting Grid sourced")
             document["text"] = None
-            document["status"] = STATUS_SOURCED
+            document["status"] = STATUS_DONE
             document["error"] = None
             document["doc_url"] = target_docs[key]
             documents.append(document)
