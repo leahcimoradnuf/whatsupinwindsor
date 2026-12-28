@@ -2,7 +2,7 @@ import io
 import pytest
 from wuiw.reporter import _transcribe_doc, fetch_documents
 from unittest.mock import patch, MagicMock
-from wuiw.config import STATUS_FAILED, STATUS_ASSIGNED, STATUS_PARTIAL
+from wuiw.config import STATUS_FAILED, STATUS_ASSIGNED, STATUS_PARTIAL, STATUS_DONE
 from wuiw.log import civic_log
 from datetime import datetime
 
@@ -121,3 +121,14 @@ def test_v11_reporter_returns_document_urls(file_server, no_sleep_till_brooklyn)
     assert documents[0]["doc_url"] == "http://localhost:8000/nobody_home.pdf"
     assert documents[1]["doc_url"] == "http://localhost:8000/sample_minutes.pdf"
     assert documents[2]["doc_url"] == "http://localhost:8000/sample_minutes.pdf"
+
+def test_v11_reporter_returns_all_docs_with_voting_stub(file_server, no_sleep_till_brooklyn):
+    """doc types article and minutes have status `sourced` and voting grid has status `done`"""
+    url = "http://localhost:8000/sample_materials.html"
+    documents, status, error, available_docs = fetch_documents(url)
+
+    for doc in documents:
+        if doc["doc_type"] == "voting_grid":
+            assert doc["status"] == "done"
+        else:
+            assert doc["status"] == "sourced"
