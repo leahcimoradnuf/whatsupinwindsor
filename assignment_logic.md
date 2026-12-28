@@ -83,6 +83,8 @@ OK|AI API call returned a healthy response
 ## Assignment Level
 These statuses represent the current logic at all levels and need to be confined to the assignment level.
 
+Criteria for complete: both agenda and minutes are done, voting grid is optional
+
 ### State Definition
 **Status**|**Description**|**Action**
 ----------|---------------|----------
@@ -120,8 +122,23 @@ COMPLETE|audit finds new href|PARTIAL
 FAILED|manual intervention|COMPLETE
 WARNING|audit finds new href|PARTIAL
 
-`editor.assign()` looks for new material to cover, STATUS_ASSIGNED.
-`editor.retry()` looks for old material to re-check, STATUS_PARTIAL.
+`editor.assign()` looks for new material to cover, STATUS_ASSIGNED; and new but not yet available material, STATUS_PARTIAL (case where an agenda is complete but minutes are not yet available and deferred). 
+
+### State Transition by Doc Type 
+Agenda|Minutes|Voting Grid|Assignment Status
+------|-------|-----------|-----------------
+DONE|REPORTING|REPORTING|PARTIAL
+DONE|REPORTING|DONE|PARTIAL
+DONE|DONE|DONE|COMPLETE
+DONE|DONE|REPORTING|COMPLETE
+DONE|FOLLOW UP|FOLLOW UP|PARTIAL
+DONE|FOLLOW UP|DONE|PARTIAL
+DONE|DONE|DONE|COMPLETE
+DONE|DONE|FOLLOW UP|COMPLETE
+
+
+
+
 STATUS_COMPLETE, STATUS_FAILED, STATUS_WARNING require no automated action.
 
 ## Run Level
