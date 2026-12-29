@@ -3,7 +3,7 @@ import pytest
 import psycopg2.extras
 from datetime import datetime
 from unittest.mock import MagicMock, patch
-from wuiw.editor import assign, update_status, save_assignments, open_intake, close_intake, save_ai_log, save_civic_log, send_alert, update_article, save_articles, record_document_count, handle_assignment
+from wuiw.editor import assign, update_status, save_assignments, open_intake, close_intake, save_ai_log, save_civic_log, send_alert, update_article, save_articles, record_document_count, handle_assignment, _assignment_status, DEAD
 from wuiw.config import STATUS_PENDING, STATUS_ASSIGNED, STATUS_COMPLETE, STATUS_FAILED, PROVIDER, STATUS_REPORTING, STATUS_DRAFT, STATUS_DONE, STATUS_PARTIAL, STATUS_ZERO
 from tests.seed import SeedData
 from wuiw.log import ai_log, civic_log
@@ -393,7 +393,8 @@ def test_hotfix001_handle_assignment_w_minutes_and_agenda_returns_partial():
          patch("wuiw.editor.update_status") as mock_update, \
          patch("wuiw.editor.process_assignment") as mock_process, \
          patch("wuiw.editor.save_articles") as mock_save, \
-         patch("wuiw.editor.record_document_count") as mock_count:
+         patch("wuiw.editor.record_document_count") as mock_count, \
+         patch("wuiw.editor._get_document_statuses") as mock_doc_status:
         mock_fetch.return_value = (documents, STATUS_ASSIGNED, "docs fetched", 2)
         mock_process.return_value = articles
 
@@ -403,6 +404,7 @@ def test_hotfix001_handle_assignment_w_minutes_and_agenda_returns_partial():
         mock_process.assert_called_once_with(assignment, documents)
         mock_save.assert_called_once_with(articles)
         mock_count.assert_called_once_with("town_council_1234_2026", 2, 1)
+        mock_doc_status.return_value = [STATUS_DONE, STATUS_DRAFT]
         mock_update.assert_called_once_with(assignment['meeting_id'], STATUS_PARTIAL, "deferred doc types=['agenda']")
         assert result == STATUS_PARTIAL
 
@@ -432,7 +434,7 @@ def test_hotfix001_handle_assignment_w_minutes_only_returns_complete():
         mock_process.assert_called_once_with(assignment, documents)
         mock_save.assert_called_once_with(articles)
         mock_count.assert_called_once_with("town_council_1234_2026", 1, 1)
-        mock_update.assert_called_once_with(assignment['meeting_id'], STATUS_COMPLETE, "all documents summarized")
+        mock_update.assert_called_once_with(assignment['meeting_id'], STATUS_COMPLETE, "allowed document types ['minutes'] summarized")
         assert result == STATUS_COMPLETE
 
 def test_hotfix001_process_assignment_raises_RuntimeError_returns_failed():
@@ -488,3 +490,18 @@ def test_hotfix001_handle_assignment_processed_less_than_allowed():
         mock_save.assert_called_once_with(articles)
         mock_count.assert_called_once_with(assignment['meeting_id'], 2, 1)
         mock_update.assert_called_once_with(assignment['meeting_id'], STATUS_PARTIAL, "1 allowed write(s) failed")
+
+@pytest.mark.parametrize(
+    "agenda, minutes, expected",
+    [
+        ("done", "done", STATUS_COMPLETE),
+        ("done", "draft", STATUS_PARTIAL),
+        ("done", "follow_up", STATUS_PARTIAL),
+        ("draft", "follow_up", STATUS_PENDING),
+        ("done", "reporting", STATUS_PARTIAL),
+        ("zero", "dead_lead", STATUS_FAILED),
+        ("done", "dead_lead", STATUS_PARTIAL)
+    ]
+)
+def test_v11_assignment_status_logic(agenda, minutes, expected):
+    assert _assignment_status([agenda, minutes]) == expected

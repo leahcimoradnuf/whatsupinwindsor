@@ -36,6 +36,7 @@ MUNICIPAL_BODIES = ["Town Council", "Planning Commission", "Board of Education"]
 MEETING_TYPES = ["Regular Meeting", "Public Hearing", "Special Meeting"]
 SUPPORTED_DOCS = ["minutes", "agenda", "voting_grid"]
 ALLOW_DOCS_WRITER = ["minutes"]
+REQUIRED_DOCS = ["agenda", "minutes"] # documents required for counting an assignment as done
 
 # State machine
 ## Assignment Level

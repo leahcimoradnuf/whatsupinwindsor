@@ -6,7 +6,7 @@ import smtplib
 import os
 from email.mime.text import MIMEText
 from wuiw.config import get_db_connection
-from wuiw.config import STATUS_ASSIGNED, STATUS_REPORTING, STATUS_PARTIAL, STATUS_COMPLETE, SUPPORTED_DOCS, ALLOW_DOCS_WRITER, STATUS_PENDING, STATUS_FAILED, STATUS_ZERO, STATUS_DONE, STATUS_DEAD_LEAD
+from wuiw.config import REQUIRED_DOCS, STATUS_ASSIGNED, STATUS_REPORTING, STATUS_PARTIAL, STATUS_COMPLETE, SUPPORTED_DOCS, ALLOW_DOCS_WRITER, STATUS_PENDING, STATUS_FAILED, STATUS_ZERO, STATUS_DONE, STATUS_DEAD_LEAD
 from wuiw.reporter import fetch_documents
 from wuiw.writer import process_assignment
 
@@ -462,6 +462,37 @@ def record_document_count(meeting_id, available, summarized):
         if cur: cur.close()
         if conn: conn.close()
 
+def _get_document_statuses(meeting_id):
+    """Return a list of all required document statuses for a given assignment"""
+    conn = None
+    cur = None
+    try:
+        conn = get_db_connection()
+        cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        cur.execute(
+            """SELECT status FROM articles WHERE meeting_id = %s AND doc_type != 'voting_grid'""", (meeting_id,)
+        )
+        statuses = cur.fetchall()
+        conn.commit()
+    except Exception as e:
+        conn.rollback()
+        raise
+    finally:
+        if cur: cur.close()
+        if conn: conn.close()
+
+    return statuses
+
+DEAD = {STATUS_DEAD_LEAD, STATUS_ZERO}
+def _assignment_status(statuses):          # agenda + minutes only
+    n = len(statuses)
+    done = sum(s == STATUS_DONE for s in statuses)
+    dead = sum(s in DEAD for s in statuses)
+    if done == n: return STATUS_COMPLETE
+    if dead == n: return STATUS_FAILED
+    if done == 0 and dead == 0: return STATUS_PENDING
+    return STATUS_PARTIAL
+
 def handle_assignment(assignment):
     """Process one assignment. Returns the final assignment status."""
     meeting_id = assignment["meeting_id"]
@@ -487,31 +518,24 @@ def handle_assignment(assignment):
         record_document_count(meeting_id, available_docs, len(articles))
 
         # Assignment status logic tree here
-        DEAD = {STATUS_DEAD_LEAD, STATUS_ZERO}
-        statuses = []
-        for article in articles:
-            if article[0]["doc_type"] != "voting_grid":
-                statuses.append(article[1])
+        
+        document_statuses = _get_document_statuses(meeting_id)
+        final, note = _assignment_status(document_statuses), None
 
-        print(f"{statuses = }")        
-
-        done = sum(s == STATUS_DONE for s in statuses)
-        print(f"{done = }")
-        dead = sum(s in DEAD for s in statuses)
-        print(f"{dead = }")
-        if done == len(statuses): 
-            final, note =  STATUS_COMPLETE, "agenda and minutes summarized"
-        elif done:
-            final, note = STATUS_PARTIAL, f"{len(allowed) - len(articles)} allowed write(s) failed"
-        elif done and deferred:
-            final, note =  STATUS_PARTIAL, f"deferred doc types={sorted({d['doc_type'] for d in deferred})}"
-        elif dead == len(statuses):
-            final, note = STATUS_FAILED, "all writes failed"
-        else:
-            final, note = STATUS_PENDING, "idk what happened"
-
-        # if final:
-        #     print(final)
+        # done = sum(s == STATUS_DONE for s in statuses)
+        # dead = sum(s in DEAD for s in statuses)
+        # if done == len(REQUIRED_DOCS): # both minutes and agenda are done
+        #     final, note =  STATUS_COMPLETE, "agenda and minutes summarized"
+        # elif done == len(ALLOW_DOCS_WRITER) and set(ALLOW_DOCS_WRITER).issubset(REQUIRED_DOCS): # allowed docs written but allowed is a subset of required
+        #     final, note = STATUS_COMPLETE, f"allowed document types {ALLOW_DOCS_WRITER} summarized"
+        # elif done and deferred:
+        #     final, note =  STATUS_PARTIAL, f"deferred doc types={sorted({d['doc_type'] for d in deferred})}"
+        # elif done:
+        #     final, note = STATUS_PARTIAL, f"{len(allowed) - len(articles)} allowed write(s) failed"
+        # elif dead == len(REQUIRED_DOCS):
+        #     final, note = STATUS_FAILED, "all writes failed"
+        # else:
+        #     final, note = STATUS_PENDING, "see logs"
         
         update_status(meeting_id, final, note)
         return final
