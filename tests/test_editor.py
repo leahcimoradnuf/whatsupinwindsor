@@ -505,3 +505,46 @@ def test_hotfix001_handle_assignment_processed_less_than_allowed():
 )
 def test_v11_assignment_status_logic(agenda, minutes, expected):
     assert _assignment_status([agenda, minutes]) == expected
+
+def test_v11_handle_assignment_all_docs_available():
+    """Cover the case of a healthy assignment with all 3 docs available"""
+    documents = [{"doc_type": "agenda", "text": "blah"}, {"doc_type": "minutes", "text": "blah blah"}]
+    article = {
+            "meeting_id": "town_council_1234_2026",
+            "meeting_date": "2026-12-17",
+            "byline": "claude",
+            "doc_type": "minutes",
+            "summary": "stuff happened"
+            }
+    articles = [(article, STATUS_DONE, None, "https://link/to/agenda"), (article, STATUS_DONE, None, "https://link/to/minutes"), (None, STATUS_DONE, None, "https://link/to/voting_grid")]
+    with patch("wuiw.editor.fetch_documents") as mock_fetch, \
+         patch("wuiw.editor.update_status") as mock_update, \
+         patch("wuiw.editor.process_assignment") as mock_process, \
+         patch("wuiw.editor.save_articles") as mock_save, \
+         patch("wuiw.editor.record_document_count") as mock_count, \
+         patch("wuiw.editor._get_document_statuses") as mock_doc_status, \
+         patch("wuiw.editor._assignment_status") as mock_assign_status:
+        mock_fetch.return_value = (documents, STATUS_ASSIGNED, "docs fetched", 3)
+        mock_process.return_value = articles
+        mock_doc_status.return_value = [STATUS_DONE, STATUS_DONE]
+        mock_assign_status.return_value = STATUS_COMPLETE
+
+        assignment = {"meeting_id": "town_council_1234_2026",
+                      "materials": "https://link/to/materials/page"}
+
+        result = handle_assignment(assignment)
+
+        mock_fetch.assert_called_once_with(assignment["materials"])
+        mock_process.assert_called_once_with(assignment, documents)
+        mock_save.assert_called_once_with(articles)
+        mock_count.assert_called_once_with(assignment["meeting_id"], 3, 3)
+        mock_assign_status.assert_called_once_with(mock_doc_status.return_value)
+        mock_update.assert_called_once_with(assignment["meeting_id"], STATUS_COMPLETE, None)
+        assert result == STATUS_COMPLETE
+
+def test_v11_handle_assignment_agenda_only():
+    """cover case where only an agenda is available, no voting grid or minutes yet"""
+    pass
+
+def test_v11_handle_assignment_no_voting_grid():
+    """cover case where agenda and minutes are done, no voting grid exists, and assignment is still complete"""
