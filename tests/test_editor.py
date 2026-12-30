@@ -3,7 +3,7 @@ import pytest
 import psycopg2.extras
 from datetime import datetime
 from unittest.mock import MagicMock, patch
-from wuiw.editor import assign, update_status, save_assignments, open_intake, close_intake, save_ai_log, save_civic_log, send_alert, update_article, save_articles, record_document_count, handle_assignment, _assignment_status, DEAD
+from wuiw.editor import assign, update_status, save_assignments, open_intake, close_intake, save_ai_log, save_civic_log, send_alert, update_article, save_articles, record_document_count, handle_assignment, _assignment_status, _get_document_statuses, DEAD
 from wuiw.config import STATUS_PENDING, STATUS_ASSIGNED, STATUS_COMPLETE, STATUS_FAILED, PROVIDER, STATUS_REPORTING, STATUS_DRAFT, STATUS_DONE, STATUS_PARTIAL, STATUS_ZERO
 from tests.seed import SeedData
 from wuiw.log import ai_log, civic_log
@@ -548,3 +548,15 @@ def test_v11_handle_assignment_agenda_only():
 
 def test_v11_handle_assignment_no_voting_grid():
     """cover case where agenda and minutes are done, no voting grid exists, and assignment is still complete"""
+
+def test_v11_get_article_status(seed_article_status_checks):
+    """covers case with both required docs and case with one missing"""
+    meeting_id_1 = "town_council_1265_2026"
+    meeting_id_2 = "town_council_1234_2026"
+
+    # first call raises value error
+    with pytest.raises(ValueError):
+        _get_document_statuses(meeting_id_1)
+
+    # second call succeeds
+    assert _get_document_statuses(meeting_id_2) == [STATUS_REPORTING, STATUS_REPORTING]

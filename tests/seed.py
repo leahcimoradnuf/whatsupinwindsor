@@ -1,7 +1,7 @@
 import psycopg2
 import os
 import json
-from wuiw.config import STATUS_DONE, STATUS_PENDING
+from wuiw.config import STATUS_DONE, STATUS_PENDING, STATUS_REPORTING
 from pathlib import Path
 
 # data
@@ -66,6 +66,28 @@ class SeedData:
                 }
             },STATUS_DONE, None, "http://link/")
         ]
+
+        self.article_status_check = [(
+            {
+                "meeting_id": "town_council_1265_2026",
+                "doc_type": "minutes",
+                "byline": "gpt-4o-mini",
+                "meeting_date": "2026-01-05",
+                "summary": {
+                    "meeting_date": "2026-01-05",
+                    "headline": "headline",
+                    "bullets": ["bullet", "bullet"],
+                    "blurb": "blah"
+                }
+            }, STATUS_DONE, None, "http://link"
+        ), ({
+            "meeting_id": "town_council_1234_2026",
+            "doc_type": "agenda"
+        }, STATUS_REPORTING, None, "http://link"),
+        ({
+            "meeting_id": "town_council_1234_2026",
+            "doc_type": "minutes"
+        }, STATUS_REPORTING, None, "http://link")]
 
         self.errors = [
             {
@@ -243,7 +265,24 @@ def seed_db(conn):
     conn.commit()
     cur.close()
     # conn.close()
-    
+
+def seed_db_article_status_checks(conn):
+    print("seed_db_article_status_checks() called")
+    cur = conn.cursor()
+    # get seed data
+    data = SeedData()
+    for article in data.article_status_check:
+        cur.execute(
+            """
+            INSERT INTO articles (meeting_id, status, doc_type)
+            VALUES  (%s, %s, %s)
+            """,
+            (article[0]['meeting_id'], article[1], article[0]["doc_type"])
+        )
+    conn.commit()
+    cur.close()
+       
+
 def cleanup(conn):
     # conn = psycopg2.connect(os.getenv("TEST_DATABASE_URL"))
     cur = conn.cursor()

@@ -8,7 +8,7 @@ import psycopg2
 import json
 from unittest.mock import patch, MagicMock
 from wuiw.app import app
-from tests.seed import SeedData, create_tables, seed_db, cleanup
+from tests.seed import SeedData, create_tables, seed_db, seed_db_article_status_checks, cleanup
 
 # Classes
 
@@ -44,6 +44,11 @@ def db_conn():
 @pytest.fixture
 def seeded_db(db_conn):
     seed_db(db_conn)
+    yield db_conn
+
+@pytest.fixture
+def seed_article_status_checks(db_conn):
+    seed_db_article_status_checks(db_conn)
     yield db_conn
 
 @pytest.fixture

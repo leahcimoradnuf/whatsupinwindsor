@@ -470,10 +470,14 @@ def _get_document_statuses(meeting_id):
         conn = get_db_connection()
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         cur.execute(
-            """SELECT status FROM articles WHERE meeting_id = %s AND doc_type != 'voting_grid'""", (meeting_id,)
+            "SELECT doc_type, status FROM articles "
+            "WHERE meeting_id = %s AND doc_type = ANY(%s)",
+            (meeting_id, list(REQUIRED_DOCS)),
         )
-        statuses = cur.fetchall()
-        conn.commit()
+        found = {r["doc_type"]: r["status"] for r in cur.fetchall()}
+        missing = set(REQUIRED_DOCS) - found.keys()
+        if missing:
+            raise ValueError(f"{meeting_id}: no article row for {sorted(missing)}")                
     except Exception as e:
         conn.rollback()
         raise
@@ -481,7 +485,7 @@ def _get_document_statuses(meeting_id):
         if cur: cur.close()
         if conn: conn.close()
 
-    return statuses
+    return [found[t] for t in REQUIRED_DOCS]
 
 DEAD = {STATUS_DEAD_LEAD, STATUS_ZERO}
 def _assignment_status(statuses):          # agenda + minutes only
