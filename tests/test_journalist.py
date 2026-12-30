@@ -89,3 +89,8 @@ def test_v11_agenda_type_maps_to_special_meeting():
     # first execute() call is the system_prompts query
     args, _ = mock_cursor.execute.call_args_list[0]
     assert args[1] == ("agenda", "special_meeting")
+
+def test_v11_build_prompts_raises_ValueError(seeded_db):
+    """give _build_prompts a missing doc_type and it raises a valueerror"""
+    with pytest.raises(ValueError):
+        _build_prompts("tax_document")

@@ -25,78 +25,41 @@ def _build_prompts(doc_type, meeting_type="default", body=None):
         logger.warning(f"Meeting type {meeting_type} has no prompts for document type {doc_type}, reverting to default {doc_type} prompts.")
         _meeting_type = "default"
 
-    # TODO handle case where doc_type is not in db
+    # query db for prompts
+    conn = None
+    cur = None
     conn = get_db_connection()
-    cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
-    cur.execute(
-        """SELECT content FROM system_prompts
-        WHERE doc_type = %s AND meeting_type = %s""",
-        (doc_type, _meeting_type)
+    try:
+        cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        cur.execute(
+            """SELECT content FROM system_prompts
+            WHERE doc_type = %s AND meeting_type = %s""",
+            (doc_type, _meeting_type)
+            )
+        _system_prompts = cur.fetchall()
+        if not _system_prompts: # raise an exception if there is no prompt data for the doc type
+            logger.error(f"No system prompt for {doc_type}")
+            raise ValueError
+        
+        cur.execute(
+            """SELECT document_text, meeting_date, expected_output FROM few_shot_examples
+            WHERE doc_type = %s AND meeting_type = %s""",
+            (doc_type, _meeting_type)
         )
-    _system_prompts = cur.fetchall()
-    cur.execute(
-        """SELECT document_text, meeting_date, expected_output FROM few_shot_examples
-        WHERE doc_type = %s AND meeting_type = %s""",
-        (doc_type, _meeting_type)
-    )
-
-    _example_prompts = cur.fetchall()
-    cur.close()
-    conn.close()
+        _example_prompts = cur.fetchall()
+        if not _example_prompts: # raise an exception if there is no prompt data for the doc type
+            logger.error(f"No system prompt for {doc_type}")
+            raise ValueError
+        
+    except Exception as e:
+        conn.rollback()
+        raise
+    finally:
+        if cur: cur.close()
+        if conn: conn.close()
 
     return _system_prompts, _example_prompts
-
-class OpenAIProvider:
-    def __init__(self):
-        self.client = OpenAI(api_key=OPENAI_API_KEY)
-        self.model = "gpt-4o-mini"
-        self.prompts = {
-            "minutes": MINUTES_FEW_SHOTS,
-            "agenda": AGENDA_FEW_SHOTS,
-            "votes": VOTES_FEW_SHOTS
-        }
-    
-    def summarize(self, text, doc_type):
-        # provider-specific API call here
-        if doc_type not in self.prompts:
-            raise ValueError(f"Unknown doc_type: {doc_type}") # handle with logger.warning in writer.py
-        
-        task = {
-            "role": "user",
-            "content": text
-        }
-
-        prompt = self.prompts[doc_type] + [task]
-
-        try:
-            response = self.client.chat.completions.create(
-                model=self.model,
-                response_format={"type": "json_object"},
-                messages=prompt
-            )
-            logger.info(
-                "summarize doc_type=%s stop_reason=%s blocks=%d in_tokens=%d out_tokens=%d",
-                doc_type,
-                response.stop_reason,
-                len(response.content),
-                response.usage.input_tokens,
-                response.usage.output_tokens,
-            )           
-
-            if not response.content:
-                # dump the raw response so you can see exactly what came back
-                logger.error("empty content, raw=%s", response.model_dump_json()[:2000])
-                return (None, "FAIL", response.usage.prompt_tokens, response.usage.completion_tokens)
-
-            response_data = json.loads(response.choices[0].message.content)
-            input_tokens = response.usage.prompt_tokens
-            output_tokens = response.usage.completion_tokens
-            return (response_data, "OK", input_tokens, output_tokens)
-
-        except Exception:
-            logger.exception("AI client failed")   # logs the full traceback and line number
-            return (None, "FAIL", None, None)
-    
+ 
 
 class AnthropicProvider:
     """Class to instantiate Anthropic API client
@@ -118,7 +81,11 @@ class AnthropicProvider:
         Returns:
             response (tup): (response_data, API Status, N_input_tokens, N_output_tokens)
         """
-        system_prompt, example_prompts = _build_prompts(doc_type, meeting_type)
+        try:
+            system_prompt, example_prompts = _build_prompts(doc_type, meeting_type)
+        except ValueError:
+            logger.warning(f"Doc type {doc_type} not in prompt db, bypassing API call")
+            return (None, "FAIL", None, None)
 
         # if doc_type not in system_prompt:
         #     raise ValueError(f"Unknown doc_type: {doc_type}")
@@ -172,6 +139,57 @@ class AnthropicProvider:
             logger.exception("AI client failed.")
             return (None, "FAIL", None, None)
 
+class OpenAIProvider:
+    def __init__(self):
+        self.client = OpenAI(api_key=OPENAI_API_KEY)
+        self.model = "gpt-4o-mini"
+        self.prompts = {
+            "minutes": MINUTES_FEW_SHOTS,
+            "agenda": AGENDA_FEW_SHOTS,
+            "votes": VOTES_FEW_SHOTS
+        }
+    
+    def summarize(self, text, doc_type):
+        # provider-specific API call here
+        if doc_type not in self.prompts:
+            raise ValueError(f"Unknown doc_type: {doc_type}") # handle with logger.warning in writer.py
+        
+        task = {
+            "role": "user",
+            "content": text
+        }
+
+        prompt = self.prompts[doc_type] + [task]
+
+        try:
+            response = self.client.chat.completions.create(
+                model=self.model,
+                response_format={"type": "json_object"},
+                messages=prompt
+            )
+            logger.info(
+                "summarize doc_type=%s stop_reason=%s blocks=%d in_tokens=%d out_tokens=%d",
+                doc_type,
+                response.stop_reason,
+                len(response.content),
+                response.usage.input_tokens,
+                response.usage.output_tokens,
+            )           
+
+            if not response.content:
+                # dump the raw response so you can see exactly what came back
+                logger.error("empty content, raw=%s", response.model_dump_json()[:2000])
+                return (None, "FAIL", response.usage.prompt_tokens, response.usage.completion_tokens)
+
+            response_data = json.loads(response.choices[0].message.content)
+            input_tokens = response.usage.prompt_tokens
+            output_tokens = response.usage.completion_tokens
+            return (response_data, "OK", input_tokens, output_tokens)
+
+        except Exception:
+            logger.exception("AI client failed")   # logs the full traceback and line number
+            return (None, "FAIL", None, None)
+ 
 # Providers Registry
 providers = {
     "OpenAI": OpenAIProvider,
