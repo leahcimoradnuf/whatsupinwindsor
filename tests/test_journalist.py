@@ -94,3 +94,12 @@ def test_v11_build_prompts_raises_ValueError(seeded_db):
     """give _build_prompts a missing doc_type and it raises a valueerror"""
     with pytest.raises(ValueError):
         _build_prompts("tax_document")
+
+def test_v11_provider_returns_none_with_bad_doc_type(seeded_db):
+    """if bad doc type, _build_prompts raises ValueError and then provider should return None with correct data shape"""
+    provider = get_provider()
+
+    result = provider.summarize("blah blah blah", "tax_document")
+
+    assert result == (None, "FAIL", None, None) # TODO, may need a test/check on record ai data to see if None type in token count spots breaks anything
+    
