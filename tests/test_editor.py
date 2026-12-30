@@ -545,9 +545,37 @@ def test_v11_handle_assignment_all_docs_available():
         mock_update.assert_called_once_with(assignment["meeting_id"], STATUS_COMPLETE, None)
         assert result == STATUS_COMPLETE
 
-def test_v11_handle_assignment_agenda_only():
-    """cover case where only an agenda is available, no voting grid or minutes yet"""
-    pass
+def test_v11_handle_assignment_agenda_only(seed_article_status_checks, monkeypatch):
+    """cover case where only an agenda is available, no voting grid or minutes yet (STATUS_PARTIAL)"""
+    monkeypatch.setattr("wuiw.editor.ALLOW_DOCS_WRITER", ["agenda", "minutes"])
+    documents = [{"doc_type": "agenda", "text": "blah"}]
+    article = {
+            "meeting_id": "town_council_5678_2026",
+            "meeting_date": "2026-12-17",
+            "byline": "claude",
+            "doc_type": "agenda",
+            "summary": "stuff will happen"
+            }
+    articles = [(article, STATUS_DONE, None, "https://link/to/agenda")]
+    with patch("wuiw.editor.fetch_documents") as mock_fetch, \
+         patch("wuiw.editor.update_status") as mock_update, \
+         patch("wuiw.editor.process_assignment") as mock_process, \
+         patch("wuiw.editor.save_articles") as mock_save, \
+         patch("wuiw.editor.record_document_count") as mock_count:
+        mock_fetch.return_value = (documents, STATUS_ASSIGNED, "docs fetched", 1)
+        mock_process.return_value = articles
+
+        assignment = {"meeting_id": "town_council_5678_2026",
+                          "materials": "https://link/to/materials/page"}
+    
+        result = handle_assignment(assignment)
+    
+        mock_fetch.assert_called_once_with(assignment["materials"])
+        mock_process.assert_called_once_with(assignment, documents)
+        mock_save.assert_called_once_with(articles)
+        mock_count.assert_called_once_with(assignment["meeting_id"], 1, 1)
+
+        assert result == STATUS_PARTIAL
 
 def test_v11_handle_assignment_no_voting_grid():
     """cover case where agenda and minutes are done, no voting grid exists, and assignment is still complete"""

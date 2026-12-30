@@ -87,6 +87,14 @@ class SeedData:
         ({
             "meeting_id": "town_council_1234_2026",
             "doc_type": "minutes"
+        }, STATUS_REPORTING, None, "http://link"),
+        ({
+            "meeting_id": "town_council_5678_2026",
+            "doc_type": "agenda"
+        }, STATUS_DONE, None, "http://link"),
+        ({
+            "meeting_id": "town_council_5678_2026",
+            "doc_type": "minutes"
         }, STATUS_REPORTING, None, "http://link")]
 
         self.errors = [
