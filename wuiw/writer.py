@@ -97,7 +97,7 @@ def process_assignment(assignment, documents):
 
         text = doc["text"]
 
-        article, status, error = write_article(assignment["meeting_id"], text, doc_type, assignment["meeting_type"])
+        article, status, error = write_article(assignment["meeting_id"], text, doc_type, meeting_type=assignment["meeting_type"])
 
         if status != STATUS_DONE:
             logger.warning("write article for doc_type=%s failed, error: %s", doc_type, error)

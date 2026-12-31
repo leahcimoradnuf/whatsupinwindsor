@@ -1,4 +1,5 @@
 import time
+import os
 import pytest
 import psycopg2.extras
 from datetime import datetime
@@ -581,7 +582,10 @@ def test_v11_handle_assignment_agenda_only(seed_article_status_checks, monkeypat
 def test_v11_handle_assignment_no_voting_grid(seed_article_status_checks, monkeypatch):
     """cover case where agenda and minutes are done, no voting grid exists, and assignment is still complete"""
     monkeypatch.setattr("wuiw.editor.ALLOW_DOCS_WRITER", ["agenda", "minutes"])
-    documents = [{"doc_type": "agenda", "text": "blah"},{"doc_type": "minutes", "text": "blah"}]
+    documents = [
+        {"doc_type": "agenda", "text": "blah"},
+        {"doc_type": "minutes", "text": "blah"}
+        ]
     article = {
             "meeting_id": "town_council_5643_2026",
             "meeting_date": "2026-12-17",
@@ -627,28 +631,46 @@ def test_v11_get_article_status(seed_article_status_checks):
 def test_v11_allow_list_less_than_required(editor_db_allow_list, mock_anthropic_client, monkeypatch):
     """Allow list with minutes only returns partial assignment status. db backed"""
 
-    documents = [{"doc_type": "agenda", "text": "blah"},{"doc_type": "minutes", "text": "blah"}]
+    documents = [
+        {"doc_type": "agenda", "text": "blah", "doc_url": "http://link"},
+        {"doc_type": "minutes", "text": "blah", "doc_url": "http://link"}
+        ]
     monkeypatch.setattr("wuiw.editor.ALLOW_DOCS_WRITER", ["minutes"])
     monkeypatch.setattr("wuiw.writer.ALLOW_DOCS_WRITER", ["minutes"])
     assignment = {"meeting_id": "town_council_5643_2026", "meeting_type": "regular_meeting", "materials": "https://link/to/materials/page"}
 
     with patch("wuiw.editor.fetch_documents") as mock_fetch, \
          patch("wuiw.editor.record_document_count") as mock_count, \
-         patch("wuiw.writer.write_article") as mock_write:
+         patch.dict(os.environ, {"PROVIDER": "Anthropic"}):
         mock_fetch.return_value = (documents, STATUS_ASSIGNED, "docs fetched", 3)
 
-        cur = editor_db_allow_list
+        cur = editor_db_allow_list.cursor()
         cur.execute(
             """SELECT status FROM assignments WHERE meeting_id = %s""", (assignment["meeting_id"],)
         )
-        assert cur.fetchone() == STATUS_ASSIGNED
+        assert cur.fetchone()[0] == STATUS_ASSIGNED
 
         cur.execute(
             """SELECT status FROM articles WHERE meeting_id = %s and doc_type = 'minutes'""", (assignment["meeting_id"],)
         )
-        
+        assert cur.fetchone()[0] == STATUS_REPORTING
+
         result = handle_assignment(assignment)
 
-        mock_write.assert_called_once()
+        # now assignment should be partial, minutes done, voting grid done, and agenda pending
+        cur.execute(
+            """SELECT status FROM assignments WHERE meeting_id = %s""", (assignment["meeting_id"],)
+        )
+        assert cur.fetchone()[0] == STATUS_PARTIAL
 
+        cur.execute(
+            """SELECT status FROM articles WHERE meeting_id = %s and doc_type = 'minutes'""", (assignment["meeting_id"],)
+        )
+        assert cur.fetchone()[0] == STATUS_DONE
+
+        cur.execute(
+            """SELECT status FROM articles WHERE meeting_id = %s and doc_type = 'agenda'""", (assignment["meeting_id"],)
+        )
+        assert cur.fetchone()[0] == STATUS_REPORTING
         
+        cur.close()
