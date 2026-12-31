@@ -675,10 +675,12 @@ def test_v11_allow_list_less_than_required(editor_db_allow_list, mock_anthropic_
         
         cur.close()
 
-def test_v11_fetch_documents_writes_voting_grid(editor_db_allow_list, monkeypatch):
+def test_v11_fetch_documents_writes_voting_grid(editor_db_allow_list, monkeypatch, mock_request, no_sleep_till_brooklyn):
     """Allow list with minutes only returns partial assignment status. db backed"""
     monkeypatch.setattr("wuiw.editor.ALLOW_DOCS_WRITER", ["voting_grid"])
+    monkeypatch.setattr("wuiw.writer.ALLOW_DOCS_WRITER", ["voting_grid"])
     assignment = {"meeting_id": "town_council_5643_2026", "meeting_type": "regular_meeting", "materials": "https://link/to/materials/page"}
+    documents = [{"doc_type": "voting_grid", "text": None, "status": STATUS_DONE, "error": None, "doc_url": "http://link"}]
 
     result = handle_assignment(assignment)
 

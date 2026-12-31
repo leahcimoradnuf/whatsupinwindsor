@@ -61,7 +61,13 @@ def write_article(meeting_id, text, doc_type, meeting_type="default"):
     """
     # first check for voting grid before pinging API
     if doc_type == "voting_grid":
-        return {"meeting_id": meeting_id, "doc_type": doc_type}, STATUS_DONE, None
+        return {
+            "meeting_id": meeting_id,
+            "meeting_date": None,
+            "byline": None,
+            "doc_type": doc_type,
+            "summary": None
+            }, STATUS_DONE, None
     
     try:
         provider = get_provider()
