@@ -8,7 +8,7 @@ import psycopg2
 import json
 from unittest.mock import patch, MagicMock
 from wuiw.app import app
-from tests.seed import SeedData, create_tables, seed_db, seed_db_article_status_checks, cleanup
+from tests.seed import SeedData, create_tables, seed_db, seed_db_article_status_checks, seed_db_allowlist_less_than_required, cleanup
 
 # Classes
 
@@ -52,9 +52,19 @@ def seed_article_status_checks(db_conn):
     yield db_conn
 
 @pytest.fixture
+def seed_article_allow_list(db_conn):
+    seed_db_allowlist_less_than_required(db_conn)
+    yield db_conn
+
+@pytest.fixture
 def editor_db(seeded_db):
     with patch("wuiw.editor.get_db_connection", return_value=seeded_db):
         yield seeded_db
+
+@pytest.fixture
+def editor_db_allow_list(seed_article_allow_list):
+    with patch("wuiw.editor.get_db_connection", return_value=seed_article_allow_list):
+        yield seed_article_allow_list
 
 @pytest.fixture
 def mock_provider():

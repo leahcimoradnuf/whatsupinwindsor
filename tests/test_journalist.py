@@ -102,4 +102,4 @@ def test_v11_provider_returns_none_with_bad_doc_type(seeded_db):
     result = provider.summarize("blah blah blah", "tax_document")
 
     assert result == (None, "FAIL", None, None) # TODO, may need a test/check on record ai data to see if None type in token count spots breaks anything
-    
+

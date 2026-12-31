@@ -1,7 +1,7 @@
 import psycopg2
 import os
 import json
-from wuiw.config import STATUS_DONE, STATUS_PENDING, STATUS_REPORTING
+from wuiw.config import STATUS_DONE, STATUS_PENDING, STATUS_REPORTING, STATUS_ASSIGNED
 from pathlib import Path
 
 # data
@@ -108,6 +108,28 @@ class SeedData:
             "meeting_id": "town_council_5643_2026",
             "doc_type": "voting_grid"
         }, STATUS_REPORTING, None, "http://link")]
+
+        self.assignments_allow_list = [
+            {
+                "meeting_id": "town_council_5643_2026",
+                "materials": "http://link/to/materials"
+            }
+        ]
+
+        self.articles_allow_list = [
+            ({
+                "meeting_id": "town_council_5643_2026",
+                "doc_type": "agenda"
+            }, STATUS_REPORTING, None, "http://link"),
+            ({
+                "meeting_id": "town_council_5643_2026",
+                "doc_type": "minutes"
+            }, STATUS_REPORTING, None, "http://link"),
+            ({
+                "meeting_id": "town_council_5643_2026",
+                "doc_type": "voting_grid"
+            }, STATUS_REPORTING, None, "http://link")
+        ]
 
         self.errors = [
             {
@@ -301,7 +323,31 @@ def seed_db_article_status_checks(conn):
         )
     conn.commit()
     cur.close()
-       
+
+def seed_db_allowlist_less_than_required(conn):
+    print("seed_db_article_status_checks() called")
+    cur = conn.cursor()
+    # get seed data
+    data = SeedData()
+
+    for assignment in data.assignments:
+        cur.execute(
+            """INSERT INTO assignments (meeting_id, meeting_type, body, published_date, materials, status)
+            VALUES (%s, %s,)
+            ON CONFLICT (meeting_id) DO NOTHING""",
+            (assignment["meeting_id"], assignment["materials"], STATUS_ASSIGNED)
+        )
+
+    for article in data.articles_allow_list:
+        cur.execute(
+            """
+            INSERT INTO articles (meeting_id, status, doc_type)
+            VALUES  (%s, %s, %s)
+            """,
+            (article[0]['meeting_id'], article[1], article[0]["doc_type"])
+        )
+    conn.commit()
+    cur.close()       
 
 def cleanup(conn):
     # conn = psycopg2.connect(os.getenv("TEST_DATABASE_URL"))

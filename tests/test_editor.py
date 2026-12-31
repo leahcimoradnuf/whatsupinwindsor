@@ -623,3 +623,32 @@ def test_v11_get_article_status(seed_article_status_checks):
 
     # second call succeeds
     assert _get_document_statuses(meeting_id_2) == [STATUS_REPORTING, STATUS_REPORTING]
+
+def test_v11_allow_list_less_than_required(editor_db_allow_list, mock_anthropic_client, monkeypatch):
+    """Allow list with minutes only returns partial assignment status. db backed"""
+
+    documents = [{"doc_type": "agenda", "text": "blah"},{"doc_type": "minutes", "text": "blah"}]
+    monkeypatch.setattr("wuiw.editor.ALLOW_DOCS_WRITER", ["minutes"])
+    monkeypatch.setattr("wuiw.writer.ALLOW_DOCS_WRITER", ["minutes"])
+    assignment = {"meeting_id": "town_council_5643_2026", "meeting_type": "regular_meeting", "materials": "https://link/to/materials/page"}
+
+    with patch("wuiw.editor.fetch_documents") as mock_fetch, \
+         patch("wuiw.editor.record_document_count") as mock_count, \
+         patch("wuiw.writer.write_article") as mock_write:
+        mock_fetch.return_value = (documents, STATUS_ASSIGNED, "docs fetched", 3)
+
+        cur = editor_db_allow_list
+        cur.execute(
+            """SELECT status FROM assignments WHERE meeting_id = %s""", (assignment["meeting_id"],)
+        )
+        assert cur.fetchone() == STATUS_ASSIGNED
+
+        cur.execute(
+            """SELECT status FROM articles WHERE meeting_id = %s and doc_type = 'minutes'""", (assignment["meeting_id"],)
+        )
+        
+        result = handle_assignment(assignment)
+
+        mock_write.assert_called_once()
+
+        
