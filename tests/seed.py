@@ -390,31 +390,33 @@ def cleanup(conn):
     cur.close()
     conn.close()
 
-def seed_meeting(conn, meeting_id, *, status=STATUS_ASSIGNED,
-                 meeting_type="regular_meeting", articles=None):
-    """Insert one assignment plus the article rows named in `articles`."""
-    cur = conn.cursor()
-    cur.execute("""INSERT INTO assignments (meeting_id, meeting_type, body, published_date, materials, status)
-        VALUES (%s, %s, %s, %s, %s, %s)""", (...))
-
-    for doc_type, doc_status in (articles or {}).items():
-        cur.execute("INSERT INTO articles (...) VALUES (...)", (...))
-    cur.close()
-
 class SeedConfig(TypedDict):
     sql: str
     to_tuple: Callable[[dict[str, Any]], tuple[Any, ...]]
 
 SEED_DB_REGISTRY: dict[str, SeedConfig] = {
     "assignments": {
-        "sql": "SQL query...",
-        "to_tuple": lambda row: (row["meeting_id"], ...)
+        "sql": """INSERT INTO assignments (meeting_id, meeting_type, body, published_date, materials, last_run_id, documents_summarized, documents_available, status, error_message, reviewed, published) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+        "to_tuple": lambda row: (row["meeting_id"], row["meeting_type"], row["body"], row["published_date"], row["materials"], row["last_run_id"], row["documents_summarized"], row["documents_available"], row["status"], row["error_message"], row["reviewed"], row["published"])
     },
     "articles": {
-        "sql": "INSERT INTO articles (meeting_id, status, doc_type) VALUES (%s, %s, %s)",
-        "to_tuple": lambda row: (row[0]["meeting_id"], row[1], row[0]["doc_type"])
+        "sql": """INSERT INTO articles (meeting_id, status, doc_url, meeting_date, byline, doc_type, summary) VALUES (%s, %s, %s, %s, %s, %s, %s)""",
+        "to_tuple": lambda row: (row[0]["meeting_id"], row[1], row[3], row[0]["meeting_date"], row[0]["byline"], row[0]["doc_type"], json.dumps(row[0]["summary"]))
     }
 }
+
+"""meeting_id TEXT UNIQUE NOT NULL,
+        meeting_type TEXT,
+        body TEXT,
+        published_date DATE,
+        materials TEXT,
+        last_run_id INT REFERENCES intake_records (id),
+        documents_summarized INT,
+        documents_available INT,
+        status TEXT DEFAULT 'pending',
+        error_message TEXT,
+        reviewed BOOLEAN DEFAULT FALSE,
+        published BOOLEAN DEFAULT TRUE"""
 
 ArticleRow = list[tuple[dict[str, Any], str, str, str]]
 AssignmentRow = list[dict[str, Any]]
