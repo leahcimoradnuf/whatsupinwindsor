@@ -6,7 +6,7 @@ from pypdf import PdfReader
 from bs4 import BeautifulSoup
 from logging import getLogger
 from wuiw.util import classify
-from wuiw.config import HEADERS, STATUS_FOLLOW_UP, STATUS_SOURCED, STATUS_ASSIGNED, STATUS_PARTIAL, REQUEST_DELAY, SUPPORTED_DOCS
+from wuiw.config import HEADERS, STATUS_FOLLOW_UP, STATUS_SOURCED, STATUS_DONE, STATUS_ASSIGNED, STATUS_PARTIAL, REQUEST_DELAY, SUPPORTED_DOCS
 from wuiw.log import civic_log
 from datetime import datetime
 
@@ -70,6 +70,17 @@ def fetch_documents(url, doc_type=None):
             documents.append(document)
             continue
 
+        if key == "voting_grid":
+            # save the voting grid url but don't transcribe for AI summarization
+            logger.info("Voting Grid sourced")
+            document["text"] = None
+            document["status"] = STATUS_DONE
+            document["error"] = None
+            document["doc_url"] = target_docs[key]
+            documents.append(document)
+            continue
+
+        # else, go transcribe
         response_pdf = requests.get(target_docs[key], headers=HEADERS)
         civic_log.record(datetime.now(), target_docs[key], response_pdf.status_code)
         time.sleep(REQUEST_DELAY)

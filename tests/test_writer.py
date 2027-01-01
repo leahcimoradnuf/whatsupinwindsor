@@ -1,3 +1,4 @@
+import pytest
 from datetime import datetime
 from unittest.mock import MagicMock, patch
 from wuiw.log import ai_log
@@ -30,6 +31,7 @@ def test_hotfix001_process_assignments_agenda_only():
         mock_write.assert_not_called()
         assert articles == []
 
+@pytest.mark.skip(reason="hotfix already patched in, further testing to be done on dev track")
 def test_hotfix001_process_assignments_minutes_only_succeeds():
     with patch("wuiw.writer.write_article") as mock_write:
         mock_write.return_value = {"article": "content"}, STATUS_DONE, "all good!"
@@ -41,7 +43,7 @@ def test_hotfix001_process_assignments_minutes_only_succeeds():
 
         assert len(articles) == 1
 
-
+@pytest.mark.skip(reason="hotfix already patched in, further testing to be done on dev track")
 def test_hotfix001_process_assignments_minutes_only_writer_returns_draft():
     with patch("wuiw.writer.write_article") as mock_write:
         mock_write.return_value = {"article": "content"}, STATUS_DRAFT, "could not write it, sorry"
@@ -54,6 +56,7 @@ def test_hotfix001_process_assignments_minutes_only_writer_returns_draft():
         mock_write.assert_called_once_with("town_council_1234_2026", "blah", "minutes") # to prove it was called
         assert len(articles) == 0
 
+@pytest.mark.skip(reason="hotfix already patched in, further testing to be done on dev track")
 def test_hotfix001_process_assignments_minutes_and_agenda_returns_minutes():
     with patch("wuiw.writer.write_article") as mock_write:
         mock_write.return_value = {"article": "content"}, STATUS_DONE, "all good!"

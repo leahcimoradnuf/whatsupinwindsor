@@ -43,7 +43,7 @@ def review_article(draft):
     return draft, STATUS_DONE, None
 
 # Main routine of writer.py
-def write_article(meeting_id, text, doc_type):
+def write_article(meeting_id, text, doc_type, meeting_type="default"):
     """Send document text to journalist for summarization.
     
     Args:
@@ -59,9 +59,19 @@ def write_article(meeting_id, text, doc_type):
     - RETRY: failed in retry-able manner (drives assignment status to STATUS_PARTIAL)
     - FAILED: unrecoverable failure (blank or corrupt document, removes document from "available" count)
     """
+    # first check for voting grid before pinging API
+    if doc_type == "voting_grid":
+        return {
+            "meeting_id": meeting_id,
+            "meeting_date": None,
+            "byline": None,
+            "doc_type": doc_type,
+            "summary": None
+            }, STATUS_DONE, None
+    
     try:
         provider = get_provider()
-        draft, client_status, input_tokens, output_tokens = provider.summarize(text, doc_type)
+        draft, client_status, input_tokens, output_tokens = provider.summarize(text, doc_type, meeting_type=meeting_type)
         ai_log.record(datetime.now(), provider.model, client_status, input_tokens, output_tokens)
     except Exception as e:
         ai_log.record(datetime.now(), provider.model, "FAIL", None, None)
@@ -93,7 +103,7 @@ def process_assignment(assignment, documents):
 
         text = doc["text"]
 
-        article, status, error = write_article(assignment["meeting_id"], text, doc_type)
+        article, status, error = write_article(assignment["meeting_id"], text, doc_type, meeting_type=assignment["meeting_type"])
 
         if status != STATUS_DONE:
             logger.warning("write article for doc_type=%s failed, error: %s", doc_type, error)

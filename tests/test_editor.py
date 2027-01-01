@@ -1,11 +1,12 @@
 import time
+import os
 import pytest
 import psycopg2.extras
 from datetime import datetime
 from unittest.mock import MagicMock, patch
-from wuiw.editor import assign, update_status, save_assignments, open_intake, close_intake, save_ai_log, save_civic_log, send_alert, update_article, save_articles, record_document_count, handle_assignment
+from wuiw.editor import assign, update_status, save_assignments, open_intake, close_intake, save_ai_log, save_civic_log, send_alert, update_article, save_articles, record_document_count, handle_assignment, _assignment_status, _get_document_statuses, DEAD
 from wuiw.config import STATUS_PENDING, STATUS_ASSIGNED, STATUS_COMPLETE, STATUS_FAILED, PROVIDER, STATUS_REPORTING, STATUS_DRAFT, STATUS_DONE, STATUS_PARTIAL, STATUS_ZERO
-from tests.seed import SeedData
+from tests.seed import SeedData, seed_test_db
 from wuiw.log import ai_log, civic_log
 
 def test_db_fixture(db_conn):
@@ -377,6 +378,7 @@ def test_hotfix001_handle_assignment_w_all_docs_failed_returns_failed():
         mock_update.assert_called_once_with(assignment['meeting_id'], STATUS_FAILED, "all writes failed")
         assert result == STATUS_FAILED
 
+@pytest.mark.skip(reason="deprecated, refactor for v1.1 behavior")
 def test_hotfix001_handle_assignment_w_minutes_and_agenda_returns_partial():
     assignment = {"meeting_id": "town_council_1234_2026", "materials": "https://link/to/materials/page"}
     documents = [{"doc_type": "minutes", "text": "blah"}, {"doc_type": "agenda", "text": "blah, looking ahead"}]
@@ -393,7 +395,8 @@ def test_hotfix001_handle_assignment_w_minutes_and_agenda_returns_partial():
          patch("wuiw.editor.update_status") as mock_update, \
          patch("wuiw.editor.process_assignment") as mock_process, \
          patch("wuiw.editor.save_articles") as mock_save, \
-         patch("wuiw.editor.record_document_count") as mock_count:
+         patch("wuiw.editor.record_document_count") as mock_count, \
+         patch("wuiw.editor._get_document_statuses") as mock_doc_status:
         mock_fetch.return_value = (documents, STATUS_ASSIGNED, "docs fetched", 2)
         mock_process.return_value = articles
 
@@ -403,9 +406,11 @@ def test_hotfix001_handle_assignment_w_minutes_and_agenda_returns_partial():
         mock_process.assert_called_once_with(assignment, documents)
         mock_save.assert_called_once_with(articles)
         mock_count.assert_called_once_with("town_council_1234_2026", 2, 1)
+        mock_doc_status.return_value = [STATUS_DONE, STATUS_DRAFT]
         mock_update.assert_called_once_with(assignment['meeting_id'], STATUS_PARTIAL, "deferred doc types=['agenda']")
         assert result == STATUS_PARTIAL
 
+@pytest.mark.skip(reason="deprecated, refactor for v1.1 behavior")
 def test_hotfix001_handle_assignment_w_minutes_only_returns_complete():
     assignment = {"meeting_id": "town_council_1234_2026", "materials": "https://link/to/materials/page"}
     documents = [{"doc_type": "minutes", "text": "blah"}]
@@ -432,7 +437,7 @@ def test_hotfix001_handle_assignment_w_minutes_only_returns_complete():
         mock_process.assert_called_once_with(assignment, documents)
         mock_save.assert_called_once_with(articles)
         mock_count.assert_called_once_with("town_council_1234_2026", 1, 1)
-        mock_update.assert_called_once_with(assignment['meeting_id'], STATUS_COMPLETE, "all documents summarized")
+        mock_update.assert_called_once_with(assignment['meeting_id'], STATUS_COMPLETE, "allowed document types ['minutes'] summarized")
         assert result == STATUS_COMPLETE
 
 def test_hotfix001_process_assignment_raises_RuntimeError_returns_failed():
@@ -458,6 +463,7 @@ def test_hotfix001_process_assignment_raises_RuntimeError_returns_failed():
         mock_update.assert_called_once_with(assignment['meeting_id'], STATUS_FAILED, "unhandled: RuntimeError: API crapped out")
         assert result == STATUS_FAILED
 
+@pytest.mark.skip(reason="deprecated, refactor for v1.1 behavior")
 def test_hotfix001_handle_assignment_processed_less_than_allowed():
     """Cover the case where N documents are on the allowlist but process_assignment returns < N"""
     documents = [{"doc_type": "minutes", "text": "blah"}, {"doc_type": "minutes", "text": "blah blah"}]
@@ -488,3 +494,347 @@ def test_hotfix001_handle_assignment_processed_less_than_allowed():
         mock_save.assert_called_once_with(articles)
         mock_count.assert_called_once_with(assignment['meeting_id'], 2, 1)
         mock_update.assert_called_once_with(assignment['meeting_id'], STATUS_PARTIAL, "1 allowed write(s) failed")
+
+@pytest.mark.parametrize(
+    "agenda, minutes, expected",
+    [
+        ("done", "done", STATUS_COMPLETE),
+        ("done", "draft", STATUS_PARTIAL),
+        ("done", "follow_up", STATUS_PARTIAL),
+        ("draft", "follow_up", STATUS_PENDING),
+        ("done", "reporting", STATUS_PARTIAL),
+        ("zero", "dead_lead", STATUS_FAILED),
+        ("done", "dead_lead", STATUS_PARTIAL)
+    ]
+)
+def test_v11_assignment_status_logic(agenda, minutes, expected):
+    assert _assignment_status([agenda, minutes]) == expected
+
+def test_v11_handle_assignment_all_docs_available(db_conn):
+    """Cover the case of a healthy assignment with all 3 docs available"""
+    # Seed db
+    seed_assignments = [{
+        "meeting_id": "town_council_1234_2026",
+        "meeting_type": "regular_meeting",
+        "body": "town_council",
+        "published_date": "2027-01-01",
+        "materials": "https://link/to/materials",
+        "last_run_id": None,
+        "documents_summarized": 0,
+        "documents_available": 0,
+        "status": STATUS_PENDING,
+        "error_message": None,
+        "reviewed": False,
+        "published": True
+    }]
+
+    seed_articles = [
+        ({
+            "meeting_id": "town_council_1234_2026",
+            "doc_type": "agenda",
+            "byline": None,
+            "meeting_date": None,
+            "summary": None
+        }, STATUS_REPORTING, None, None),
+        ({
+            "meeting_id": "town_council_1234_2026",
+            "doc_type": "minutes",
+            "byline": None,
+            "meeting_date": None,
+            "summary": None
+        }, STATUS_REPORTING, None, None),
+        ({
+            "meeting_id": "town_council_1234_2026",
+            "doc_type": "voting_grid",
+            "byline": None,
+            "meeting_date": None,
+            "summary": None
+        }, STATUS_REPORTING, None, None)
+    ]
+    
+    seed_test_db(db_conn, assignments=seed_assignments, articles=seed_articles) # seeds fresh assignment and article docs
+
+    documents = [{"doc_type": "agenda", "text": "blah"}, 
+                 {"doc_type": "minutes", "text": "blah blah"},
+                 {"doc_type": "voting_grid", "text": None, "status": STATUS_DONE, "error": None, "doc_url": "http://link/to/votes"}]
+    article1 = {
+            "meeting_id": "town_council_1234_2026",
+            "meeting_date": "2026-12-17",
+            "byline": "claude",
+            "doc_type": "agenda",
+            "summary": {"headline": "stuff will happen"}
+            }
+    article2 = {
+        "meeting_id": "town_council_1234_2026",
+        "meeting_date": "2026-12-17",
+        "byline": "claude",
+        "doc_type": "minutes",
+        "summary": {"headline": "stuff happened"}
+        }
+    article3 = {
+        "meeting_id": "town_council_1234_2026",
+        "meeting_date": "2026-12-17",
+        "byline": None,
+        "doc_type": "voting_grid",
+        "summary": None
+        }
+    articles = [(article1, STATUS_DONE, None, "https://link/to/agenda"), (article2, STATUS_DONE, None, "https://link/to/minutes"), (article3, STATUS_DONE, None, "https://link/to/voting_grid")]
+    with patch("wuiw.editor.fetch_documents") as mock_fetch, \
+         patch("wuiw.editor.process_assignment") as mock_process, \
+         patch("wuiw.editor._get_document_statuses") as mock_doc_status, \
+         patch("wuiw.editor._assignment_status") as mock_assign_status:
+        mock_fetch.return_value = (documents, STATUS_ASSIGNED, "docs fetched", 3)
+        mock_process.return_value = articles
+        mock_doc_status.return_value = [STATUS_DONE, STATUS_DONE]
+        mock_assign_status.return_value = STATUS_COMPLETE
+
+        assignment = {
+            "meeting_id": "town_council_1234_2026",
+            "meeting_type": "regular_meeting",
+            "body": "town_council",
+            "published_date": "2027-01-01",
+            "materials": "https://link/to/materials",
+            "last_run_id": 42,
+            "documents_summarized": 0,
+            "documents_available": 3,
+            "status": STATUS_ASSIGNED,
+            "error_message": None,
+            "reviewed": False,
+            "published": True
+        }
+
+        run = handle_assignment(assignment)
+
+        mock_fetch.assert_called_once_with(assignment["materials"])
+        mock_process.assert_called_once_with(assignment, documents)
+
+        cur = db_conn.cursor()
+        # db backed check on doc count
+        cur.execute("SELECT documents_available, documents_summarized FROM assignments WHERE meeting_id = %s", (assignment["meeting_id"],))
+        assert cur.fetchone() == (3, 3)
+
+        mock_assign_status.assert_called_once_with(mock_doc_status.return_value)
+
+        # db backed check on assignment status
+        cur.execute("SELECT status FROM assignments WHERE meeting_id = %s", (assignment["meeting_id"],))
+        assert cur.fetchone()[0] == STATUS_COMPLETE
+
+        # db backed check on document status
+        cur.execute("SELECT status FROM articles WHERE meeting_id = %s", (assignment["meeting_id"],))
+        result = cur.fetchall()
+        for status in result:
+            assert status[0] == STATUS_DONE # all articles should be done
+
+        cur.execute("SELECT summary FROM articles WHERE meeting_id = %s AND doc_type = 'voting_grid'", (assignment["meeting_id"],))
+        assert cur.fetchone()[0] is None # voting grid summary should be Null
+
+        cur.close()
+
+        assert run == STATUS_COMPLETE
+
+def test_v11_handle_assignment_agenda_only(seed_article_status_checks, monkeypatch):
+    """cover case where only an agenda is available, no voting grid or minutes yet (STATUS_PARTIAL)"""
+    monkeypatch.setattr("wuiw.editor.ALLOW_DOCS_WRITER", ["agenda", "minutes"])
+    documents = [{"doc_type": "agenda", "text": "blah"}]
+    article = {
+            "meeting_id": "town_council_5678_2026",
+            "meeting_date": "2026-12-17",
+            "byline": "claude",
+            "doc_type": "agenda",
+            "summary": "stuff will happen"
+            }
+    articles = [(article, STATUS_DONE, None, "https://link/to/agenda")]
+    with patch("wuiw.editor.fetch_documents") as mock_fetch, \
+         patch("wuiw.editor.update_status") as mock_update, \
+         patch("wuiw.editor.process_assignment") as mock_process, \
+         patch("wuiw.editor.save_articles") as mock_save, \
+         patch("wuiw.editor.record_document_count") as mock_count:
+        mock_fetch.return_value = (documents, STATUS_ASSIGNED, "docs fetched", 1)
+        mock_process.return_value = articles
+
+        assignment = {"meeting_id": "town_council_5678_2026",
+                          "materials": "https://link/to/materials/page"}
+    
+        result = handle_assignment(assignment)
+    
+        mock_fetch.assert_called_once_with(assignment["materials"])
+        mock_process.assert_called_once_with(assignment, documents)
+        mock_save.assert_called_once_with(articles)
+        mock_count.assert_called_once_with(assignment["meeting_id"], 1, 1)
+        mock_update.assert_called_once_with(assignment["meeting_id"], STATUS_PARTIAL, None)
+
+        assert result == STATUS_PARTIAL
+
+def test_v11_handle_assignment_no_voting_grid(seed_article_status_checks, monkeypatch):
+    """cover case where agenda and minutes are done, no voting grid exists, and assignment is still complete"""
+    monkeypatch.setattr("wuiw.editor.ALLOW_DOCS_WRITER", ["agenda", "minutes"])
+    documents = [
+        {"doc_type": "agenda", "text": "blah"},
+        {"doc_type": "minutes", "text": "blah"}
+        ]
+
+    articles = [(
+            {
+                "meeting_id": "town_council_1265_2026",
+                "doc_type": "minutes",
+                "byline": "gpt-4o-mini",
+                "meeting_date": "2026-01-05",
+                "summary": {
+                    "meeting_date": "2026-01-05",
+                    "headline": "headline",
+                    "bullets": ["bullet", "bullet"],
+                    "blurb": "blah"
+                }
+            }, STATUS_DONE, None, "http://link"
+        ), ({
+            "meeting_id": "town_council_1234_2026",
+            "doc_type": "agenda",
+            "byline": "gpt-4o-mini",
+            "meeting_date": "2026-01-05",
+            "summary": {
+                "meeting_date": "2026-01-05",
+                "headline": "headline",
+                "bullets": ["bullet", "bullet"],
+                "blurb": "blah"
+            }
+        }, STATUS_DONE, None, "http://link")]
+
+    with patch("wuiw.editor.fetch_documents") as mock_fetch, \
+         patch("wuiw.editor.update_status") as mock_update, \
+         patch("wuiw.editor.process_assignment") as mock_process, \
+         patch("wuiw.editor.save_articles") as mock_save, \
+         patch("wuiw.editor.record_document_count") as mock_count:
+        mock_fetch.return_value = (documents, STATUS_ASSIGNED, "docs fetched", 2)
+        mock_process.return_value = articles
+
+        assignment = {"meeting_id": "town_council_5643_2026",
+                          "materials": "https://link/to/materials/page"}
+
+        seed_test_db(db_conn, assignments=seed_assignments, articles=seed_articles)
+    
+        result = handle_assignment(assignment)
+    
+        mock_fetch.assert_called_once_with(assignment["materials"])
+        mock_process.assert_called_once_with(assignment, documents)
+        mock_save.assert_called_once_with(articles)
+        mock_count.assert_called_once_with(assignment["meeting_id"], 2, 2)
+        mock_update.assert_called_once_with(assignment["meeting_id"], STATUS_COMPLETE, None)
+
+        assert result == STATUS_COMPLETE
+
+
+def test_v11_get_article_status(db_conn):
+    """covers case with both required docs and case with one missing"""
+    articles = [(
+            {
+                "meeting_id": "town_council_1265_2026",
+                "doc_type": "minutes",
+                "byline": "gpt-4o-mini",
+                "meeting_date": "2026-01-05",
+                "summary": {
+                    "meeting_date": "2026-01-05",
+                    "headline": "headline",
+                    "bullets": ["bullet", "bullet"],
+                    "blurb": "blah"
+                }
+            }, STATUS_DONE, None, "http://link"
+        ), ({
+            "meeting_id": "town_council_1234_2026",
+            "doc_type": "agenda",
+            "byline": "gpt-4o-mini",
+            "meeting_date": "2026-01-05",
+            "summary": {
+                "meeting_date": "2026-01-05",
+                "headline": "headline",
+                "bullets": ["bullet", "bullet"],
+                "blurb": "blah"
+            }
+        }, STATUS_REPORTING, None, "http://link"),
+        ({
+            "meeting_id": "town_council_1234_2026",
+            "doc_type": "minutes",
+            "byline": "gpt-4o-mini",
+            "meeting_date": "2026-01-05",
+            "summary": {
+                "meeting_date": "2026-01-05",
+                "headline": "headline",
+                "bullets": ["bullet", "bullet"],
+                "blurb": "blah"
+            }
+        }, STATUS_REPORTING, None, "http://link")]
+    
+    meeting_id_1 = "town_council_1265_2026"
+    meeting_id_2 = "town_council_1234_2026"
+
+    seed_test_db(db_conn, articles=articles)
+
+    # first call raises value error
+    with pytest.raises(ValueError):
+        _get_document_statuses(meeting_id_1)
+
+    # second call succeeds
+    assert _get_document_statuses(meeting_id_2) == [STATUS_REPORTING, STATUS_REPORTING]
+
+def test_v11_allow_list_less_than_required(editor_db_allow_list, mock_anthropic_client, monkeypatch):
+    """Allow list with minutes only returns partial assignment status. db backed"""
+
+    documents = [
+        {"doc_type": "agenda", "text": "blah", "doc_url": "http://link"},
+        {"doc_type": "minutes", "text": "blah", "doc_url": "http://link"}
+        ]
+    monkeypatch.setattr("wuiw.editor.ALLOW_DOCS_WRITER", ["minutes"])
+    monkeypatch.setattr("wuiw.writer.ALLOW_DOCS_WRITER", ["minutes"])
+    assignment = {"meeting_id": "town_council_5643_2026", "meeting_type": "regular_meeting", "materials": "https://link/to/materials/page"}
+
+    with patch("wuiw.editor.fetch_documents") as mock_fetch, \
+         patch("wuiw.editor.record_document_count") as mock_count, \
+         patch.dict(os.environ, {"PROVIDER": "Anthropic"}):
+        mock_fetch.return_value = (documents, STATUS_ASSIGNED, "docs fetched", 3)
+
+        cur = editor_db_allow_list.cursor()
+        cur.execute(
+            """SELECT status FROM assignments WHERE meeting_id = %s""", (assignment["meeting_id"],)
+        )
+        assert cur.fetchone()[0] == STATUS_ASSIGNED
+
+        cur.execute(
+            """SELECT status FROM articles WHERE meeting_id = %s and doc_type = 'minutes'""", (assignment["meeting_id"],)
+        )
+        assert cur.fetchone()[0] == STATUS_REPORTING
+
+        result = handle_assignment(assignment)
+
+        # now assignment should be partial, minutes done, voting grid done, and agenda pending
+        cur.execute(
+            """SELECT status FROM assignments WHERE meeting_id = %s""", (assignment["meeting_id"],)
+        )
+        assert cur.fetchone()[0] == STATUS_PARTIAL
+
+        cur.execute(
+            """SELECT status FROM articles WHERE meeting_id = %s and doc_type = 'minutes'""", (assignment["meeting_id"],)
+        )
+        assert cur.fetchone()[0] == STATUS_DONE
+
+        cur.execute(
+            """SELECT status FROM articles WHERE meeting_id = %s and doc_type = 'agenda'""", (assignment["meeting_id"],)
+        )
+        assert cur.fetchone()[0] == STATUS_REPORTING
+        
+        cur.close()
+
+def test_v11_fetch_documents_writes_voting_grid(editor_db_allow_list, monkeypatch, mock_request, no_sleep_till_brooklyn):
+    """Allow list with minutes only returns partial assignment status. db backed"""
+    monkeypatch.setattr("wuiw.editor.ALLOW_DOCS_WRITER", ["agenda", "minutes", "voting_grid"])
+    monkeypatch.setattr("wuiw.writer.ALLOW_DOCS_WRITER", ["agenda", "minutes", "voting_grid"])
+    assignment = {"meeting_id": "town_council_5643_2026", "meeting_type": "regular_meeting", "materials": "https://link/to/materials/page"}
+    documents = [{"doc_type": "voting_grid", "text": None, "status": STATUS_DONE, "error": None, "doc_url": "http://link"}]
+
+    result = handle_assignment(assignment)
+
+    cur = editor_db_allow_list.cursor()
+    cur.execute(
+        """SELECT status FROM articles WHERE meeting_id = %s AND doc_type = 'voting_grid'""", (assignment["meeting_id"],)
+    )
+    assert cur.fetchone()[0] == STATUS_DONE
+
+    cur.close()

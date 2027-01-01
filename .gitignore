@@ -19,5 +19,7 @@ prompts.json
 *.sql
 update_sql.sh
 scrub_repo.sh
+scripts/inspect_requests.py
 inspect_requests.py
 !.devcontainer/devcontainer.json
+wuiw.egg-info/
