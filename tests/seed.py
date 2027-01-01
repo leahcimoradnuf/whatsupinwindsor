@@ -387,3 +387,14 @@ def cleanup(conn):
     conn.commit()
     cur.close()
     conn.close()
+
+def seed_meeting(conn, meeting_id, *, status=STATUS_ASSIGNED,
+                 meeting_type="regular_meeting", articles=None):
+    """Insert one assignment plus the article rows named in `articles`."""
+    cur = conn.cursor()
+    cur.execute("""INSERT INTO assignments (meeting_id, meeting_type, body, published_date, materials, status)
+        VALUES (%s, %s, %s, %s, %s, %s)""", (...))
+
+    for doc_type, doc_status in (articles or {}).items():
+        cur.execute("INSERT INTO articles (...) VALUES (...)", (...))
+    cur.close()
