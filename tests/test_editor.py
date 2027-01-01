@@ -580,9 +580,7 @@ def test_v11_handle_assignment_all_docs_available(db_conn):
         }
     articles = [(article1, STATUS_DONE, None, "https://link/to/agenda"), (article2, STATUS_DONE, None, "https://link/to/minutes"), (article3, STATUS_DONE, None, "https://link/to/voting_grid")]
     with patch("wuiw.editor.fetch_documents") as mock_fetch, \
-         patch("wuiw.editor.update_status") as mock_update, \
          patch("wuiw.editor.process_assignment") as mock_process, \
-         patch("wuiw.editor.record_document_count") as mock_count, \
          patch("wuiw.editor._get_document_statuses") as mock_doc_status, \
          patch("wuiw.editor._assignment_status") as mock_assign_status:
         mock_fetch.return_value = (documents, STATUS_ASSIGNED, "docs fetched", 3)
@@ -609,10 +607,27 @@ def test_v11_handle_assignment_all_docs_available(db_conn):
 
         mock_fetch.assert_called_once_with(assignment["materials"])
         mock_process.assert_called_once_with(assignment, documents)
-        # mock_save.assert_called_once_with(articles) # mock save falsely passes
-        mock_count.assert_called_once_with(assignment["meeting_id"], 3, 3)
+
+        cur = db_conn.cursor()
+        # db backed check on doc count
+        cur.execute("SELECT documents_available, documents_summarized FROM assignments WHERE meeting_id = %s", (assignment["meeting_id"],))
+        assert cur.fetchone() == (3, 3)
+
         mock_assign_status.assert_called_once_with(mock_doc_status.return_value)
-        mock_update.assert_called_once_with(assignment["meeting_id"], STATUS_COMPLETE, None)
+
+        # db backed check on assignment status
+        cur.execute("SELECT status FROM assignments WHERE meeting_id = %s", (assignment["meeting_id"],))
+        assert cur.fetchone()[0] == STATUS_COMPLETE
+
+        # db backed check on document status
+        cur.execute("SELECT status FROM articles WHERE meeting_id = %s", (assignment["meeting_id"],))
+        assert cur.fetchall() == [(STATUS_DONE), (STATUS_DONE), (STATUS_DONE)] # all articles should be done
+
+        cur.execute("SELECT summary FROM articles WHERE meeting_id = %s AND doc_type = 'voting_grid", (assignment["meeting_id"],))
+        assert cur.fetchone()[0] is None # voting grid summary should be Null
+
+        cur.close()
+
         assert result == STATUS_COMPLETE
 
 def test_v11_handle_assignment_agenda_only(seed_article_status_checks, monkeypatch):
