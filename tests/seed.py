@@ -1,6 +1,8 @@
 import psycopg2
 import os
 import json
+from collections.abc import Callable
+from typing import Any, TypedDict
 from wuiw.config import STATUS_DONE, STATUS_PENDING, STATUS_REPORTING, STATUS_ASSIGNED
 from pathlib import Path
 
@@ -398,3 +400,39 @@ def seed_meeting(conn, meeting_id, *, status=STATUS_ASSIGNED,
     for doc_type, doc_status in (articles or {}).items():
         cur.execute("INSERT INTO articles (...) VALUES (...)", (...))
     cur.close()
+
+class SeedConfig(TypedDict):
+    sql: str
+    to_tuple: Callable[[dict[str, Any]], tuple[Any, ...]]
+
+SEED_DB_REGISTRY: dict[str, SeedConfig] = {
+    "assignments": {
+        "sql": "SQL query...",
+        "to_tuple": lambda row: (row["meeting_id"], ...)
+    },
+    "articles": {
+        "sql": "INSERT INTO articles (meeting_id, status, doc_type) VALUES (%s, %s, %s)",
+        "to_tuple": lambda row: (row[0]["meeting_id"], row[1], row[0]["doc_type"])
+    }
+}
+
+ArticleRow = list[tuple[dict[str, Any], str, str, str]]
+AssignmentRow = list[dict[str, Any]]
+
+def seed_test_db(conn, **kwargs: list[ArticleRow] | list[AssignmentRow],) -> None:
+    for table_key, rows in kwargs.items():
+        if table_key not in SEED_DB_REGISTRY:
+            raise ValueError(f"Unsupported schema table: {table_key}")
+
+        config = SEED_DB_REGISTRY[table_key]
+        sql = config["sql"]
+        extractor = config["to_tuple"]
+
+        cur = conn.cursor()
+
+        for row in rows:
+            data_tuple = extractor(row)
+            cur.execute(sql, data_tuple)
+
+        conn.commit()
+        cur.close()

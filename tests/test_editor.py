@@ -6,7 +6,7 @@ from datetime import datetime
 from unittest.mock import MagicMock, patch
 from wuiw.editor import assign, update_status, save_assignments, open_intake, close_intake, save_ai_log, save_civic_log, send_alert, update_article, save_articles, record_document_count, handle_assignment, _assignment_status, _get_document_statuses, DEAD
 from wuiw.config import STATUS_PENDING, STATUS_ASSIGNED, STATUS_COMPLETE, STATUS_FAILED, PROVIDER, STATUS_REPORTING, STATUS_DRAFT, STATUS_DONE, STATUS_PARTIAL, STATUS_ZERO
-from tests.seed import SeedData
+from tests.seed import SeedData, seed_test_db
 from wuiw.log import ai_log, civic_log
 
 def test_db_fixture(db_conn):
@@ -616,10 +616,34 @@ def test_v11_handle_assignment_no_voting_grid(seed_article_status_checks, monkey
         assert result == STATUS_COMPLETE
 
 
-def test_v11_get_article_status(seed_article_status_checks):
+def test_v11_get_article_status(db_conn):
     """covers case with both required docs and case with one missing"""
+    articles = [(
+            {
+                "meeting_id": "town_council_1265_2026",
+                "doc_type": "minutes",
+                "byline": "gpt-4o-mini",
+                "meeting_date": "2026-01-05",
+                "summary": {
+                    "meeting_date": "2026-01-05",
+                    "headline": "headline",
+                    "bullets": ["bullet", "bullet"],
+                    "blurb": "blah"
+                }
+            }, STATUS_DONE, None, "http://link"
+        ), ({
+            "meeting_id": "town_council_1234_2026",
+            "doc_type": "agenda"
+        }, STATUS_REPORTING, None, "http://link"),
+        ({
+            "meeting_id": "town_council_1234_2026",
+            "doc_type": "minutes"
+        }, STATUS_REPORTING, None, "http://link")]
+    
     meeting_id_1 = "town_council_1265_2026"
     meeting_id_2 = "town_council_1234_2026"
+
+    seed_test_db(db_conn, articles=articles)
 
     # first call raises value error
     with pytest.raises(ValueError):
