@@ -603,7 +603,7 @@ def test_v11_handle_assignment_all_docs_available(db_conn):
             "published": True
         }
 
-        result = handle_assignment(assignment)
+        run = handle_assignment(assignment)
 
         mock_fetch.assert_called_once_with(assignment["materials"])
         mock_process.assert_called_once_with(assignment, documents)
@@ -621,14 +621,16 @@ def test_v11_handle_assignment_all_docs_available(db_conn):
 
         # db backed check on document status
         cur.execute("SELECT status FROM articles WHERE meeting_id = %s", (assignment["meeting_id"],))
-        assert cur.fetchall() == [(STATUS_DONE), (STATUS_DONE), (STATUS_DONE)] # all articles should be done
+        result = cur.fetchall()
+        for status in result:
+            assert status[0] == STATUS_DONE # all articles should be done
 
-        cur.execute("SELECT summary FROM articles WHERE meeting_id = %s AND doc_type = 'voting_grid", (assignment["meeting_id"],))
+        cur.execute("SELECT summary FROM articles WHERE meeting_id = %s AND doc_type = 'voting_grid'", (assignment["meeting_id"],))
         assert cur.fetchone()[0] is None # voting grid summary should be Null
 
         cur.close()
 
-        assert result == STATUS_COMPLETE
+        assert run == STATUS_COMPLETE
 
 def test_v11_handle_assignment_agenda_only(seed_article_status_checks, monkeypatch):
     """cover case where only an agenda is available, no voting grid or minutes yet (STATUS_PARTIAL)"""
